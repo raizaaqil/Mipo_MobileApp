@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 class MipoApiService {
-  static const String baseUrl = 'http://192.168.110.9/mipo_backend';
+  static const String baseUrl = 'http://localhost/mipo_backend';
 
   static Future<Map<String, dynamic>> getSchedulesAndPet(int userId) async {
     final response = await http.get(
@@ -62,6 +62,9 @@ class MipoApiService {
         'history': history,
       }),
     );
+    print('Status: ${response.statusCode}');
+    print('Body: ${response.body}');
+
     return jsonDecode(response.body);
   }
 

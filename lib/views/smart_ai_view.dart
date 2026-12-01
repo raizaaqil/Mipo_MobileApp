@@ -138,6 +138,38 @@ class SmartAiView extends StatefulWidget {
 }
 
 class _SmartAiViewState extends State<SmartAiView> {
+  String _formatTanggalDenganHari(String isoDate) {
+    final dt = DateTime.tryParse(isoDate.trim());
+    if (dt == null) return isoDate;
+
+    const daftarHari = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    const daftarBulan = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+
+    final namaHari = daftarHari[dt.weekday - 1];
+    final namaBulan = daftarBulan[dt.month - 1];
+    return '$namaHari, ${dt.day} $namaBulan ${dt.year}';
+  }
   final FocusNode _inputFocus = FocusNode();
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -351,21 +383,54 @@ class _SmartAiViewState extends State<SmartAiView> {
       );
 
       final String replyText = res['reply'] ?? AppStrings.t('ai_reply_default');
-      final List<dynamic> rawSchedules = res['recommended_schedules'] ?? [];
+      final List<dynamic> rawOptions = res['schedule_options'] ?? [];
+      final List<dynamic> rawFallbackSchedules =
+          res['recommended_schedules'] ?? [];
       final List<dynamic> rawSearch = res['search_results'] ?? [];
 
       List<ScheduleOption>? options;
-      if (rawSchedules.isNotEmpty) {
-        final items = rawSchedules.map((s) {
+
+      if (rawOptions.isNotEmpty) {
+        options = rawOptions.map((opt) {
+          final String optTitle =
+              (opt['option_title'] ?? 'Rekomendasi Susunan Jadwal').toString();
+          final List<dynamic> schedList = opt['schedules'] ?? [];
+
+          final items = schedList.map((s) {
+            final jamMulai = (s['jam_mulai'] ?? '08:00:00').toString();
+            final jamPendek = jamMulai.length >= 5
+                ? jamMulai.substring(0, 5).replaceAll(':', '.')
+                : jamMulai;
+            final judul = s['judul'] ?? 'Kegiatan';
+            final tglFormatted =
+                _formatTanggalDenganHari((s['tanggal'] ?? '').toString());
+
+            return ScheduleItem(
+              jamPendek,
+              '$judul ($tglFormatted)',
+              rawData: Map<String, dynamic>.from(s),
+            );
+          }).toList();
+
+          return ScheduleOption(
+            title: optTitle,
+            items: items,
+          );
+        }).toList();
+      } else if (rawFallbackSchedules.isNotEmpty) {
+        // Cadangan jika AI mengembalikan format tunggal
+        final items = rawFallbackSchedules.map((s) {
           final jamMulai = (s['jam_mulai'] ?? '08:00:00').toString();
           final jamPendek = jamMulai.length >= 5
               ? jamMulai.substring(0, 5).replaceAll(':', '.')
               : jamMulai;
           final judul = s['judul'] ?? 'Kegiatan';
-          final tgl = s['tanggal'] ?? '';
+          final tglFormatted =
+              _formatTanggalDenganHari((s['tanggal'] ?? '').toString());
+
           return ScheduleItem(
             jamPendek,
-            '$judul ($tgl)',
+            '$judul ($tglFormatted)',
             rawData: Map<String, dynamic>.from(s),
           );
         }).toList();
@@ -392,7 +457,7 @@ class _SmartAiViewState extends State<SmartAiView> {
       );
     } catch (e) {
       return _Message(
-        text: 'Gagal terhubung ke server Mipo. Pastikan XAMPP menyala & satu Wi-Fi.',
+        text: 'Detail Error: $e',
         isUser: false,
       );
     }

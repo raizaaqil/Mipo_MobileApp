@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
+import '../data/mipo_store.dart';       
 import '../widgets/tap_scale.dart';
 
 // ============================================================================
@@ -125,63 +126,36 @@ class VirtualPetView extends StatefulWidget {
 }
 
 class _VirtualPetViewState extends State<VirtualPetView> {
-  // DATA CONTOH: ganti dengan data asli nanti.
-  final List<TaskItem> _tasks = [
-    TaskItem(
-      id: 't1',
-      title: 'Laprak Animasi 3D',
-      description:
-          'Mengerjakan laporan praktikum animasi 3D, membuat karakter dengan teknik edge modeling.',
-      deadline: _inDays(0),
-    ),
-    TaskItem(
-      id: 't2',
-      title: 'Website Pemrograman',
-      description:
-          'Mengerjakan desain dan pemrograman web, membuat website memakai Visual Studio Code.',
-      deadline: _inDays(2),
-    ),
-    TaskItem(
-      id: 't3',
-      title: 'Laporan Bisnis Kelompok',
-      description:
-          'Menjalankan usaha kelompok dan menyusun laporan hasil usahanya.',
-      deadline: _inDays(5),
-    ),
-    TaskItem(
-      id: 't4',
-      title: 'Esai Kewirausahaan',
-      description: 'Menulis esai tentang peluang usaha di bidang kreatif, minimal 3 halaman.',
-      deadline: _inDays(12),
-    ),
-  ];
+  // AFTER
+  final _store = MipoStore.instance;
 
-  final List<TaskItem> _activities = [
-    TaskItem(
-      id: 'a1',
-      title: 'Praktikum Multimedia',
-      description: 'Bawa laptop dan kabel LAN. Foto bukti kehadiran saat selesai.',
-      deadline: _inDays(1),
-    ),
-    TaskItem(
-      id: 'a2',
-      title: 'Rapat kelompok',
-      description: 'Membahas pembagian tugas animasi dan jadwal pengerjaan.',
-      deadline: _inDays(3),
-    ),
-    TaskItem(
-      id: 'a3',
-      title: 'Seminar Kewirausahaan',
-      description: 'Aula utama gedung B. Catat poin penting untuk laporan.',
-      deadline: _inDays(6),
-    ),
-    TaskItem(
-      id: 'a4',
-      title: 'Kunjungan industri',
-      description: 'Kumpul di parkiran kampus pukul 07.00, memakai almamater.',
-      deadline: _inDays(9),
-    ),
-  ];
+  List<TaskItem> get _tasks => _store.pendingTasks
+      .map((t) => TaskItem(
+            id: t.id,
+            title: t.title,
+            description: t.description,
+            deadline: t.deadline,
+          ))
+      .toList();
+
+  List<TaskItem> get _activities => _store.upcomingSchedules
+      .map((s) => TaskItem(
+            id: s.id,
+            title: s.title,
+            description: s.description,
+            deadline: s.date,
+          ))
+      .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_onStoreChanged);
+  }
+
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
 
   // Perayaan singkat setelah menyelesaikan sesuatu.
   String? _celebration;
@@ -189,6 +163,7 @@ class _VirtualPetViewState extends State<VirtualPetView> {
 
   @override
   void dispose() {
+    _store.removeListener(_onStoreChanged);   
     _celebrationTimer?.cancel();
     super.dispose();
   }
@@ -199,10 +174,8 @@ class _VirtualPetViewState extends State<VirtualPetView> {
   List<TaskItem> get _pending => [..._tasks, ..._activities];
 
   _Urgency? get _mostUrgent {
-    final list = _pending;
-    if (list.isEmpty) return null;
-    final nearest = list.reduce((a, b) => a.deadline.isBefore(b.deadline) ? a : b);
-    return _urgencyOf(nearest.deadline);
+    final d = _store.nearestDeadline;
+    return d == null ? null : _urgencyOf(d);
   }
 
   String get _petGif {
@@ -249,8 +222,12 @@ class _VirtualPetViewState extends State<VirtualPetView> {
   // AKSI: selesai / buang
   // --------------------------------------------------------------------------
   void _complete(TaskItem item, {required bool isTask}) {
+    if (isTask) {
+      _store.completeTask(item.id);     // tugas pindah ke tab Done di halaman Task
+    } else {
+      _store.removeSchedule(item.id);
+    }
     setState(() {
-      (isTask ? _tasks : _activities).removeWhere((e) => e.id == item.id);
       _celebration = AppStrings.t('pet_yay', {'t': item.title});
     });
     _celebrationTimer?.cancel();
@@ -261,9 +238,11 @@ class _VirtualPetViewState extends State<VirtualPetView> {
   }
 
   void _remove(TaskItem item, {required bool isTask}) {
-    setState(() {
-      (isTask ? _tasks : _activities).removeWhere((e) => e.id == item.id);
-    });
+    if (isTask) {
+      _store.removeTask(item.id);
+    } else {
+      _store.removeSchedule(item.id);
+    }
     _toast(isTask ? AppStrings.t('task_discarded') : AppStrings.t('pet_act_discarded'));
   }
 

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
+import '../data/mipo_store.dart';
 import '../widgets/app_sidebar.dart';
 import '../widgets/tap_scale.dart';
 import 'calendar_view.dart';
@@ -15,7 +17,7 @@ import 'virtual_pet.dart';
 // ============================================================================
 
 /// Satu baris kegiatan / tugas di Home.
-/// (Sementara data contoh. Nanti diganti data asli dari database.)
+/// Datanya diambil dari MipoStore (dibentuk ulang di getter _schedules/_tasks).
 class _Entry {
   final String title;
   final String tag;
@@ -33,11 +35,6 @@ class _Entry {
 enum _Urgency { calm, alert, worry, panic }
 
 DateTime _dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-
-DateTime _inDays(int n) {
-  final now = DateTime.now();
-  return DateTime(now.year, now.month, now.day + n);
-}
 
 /// Biru: masih jauh | Kuning: H-5..H-4 | Oranye: H-3..H-1 | Merah: hari H / lewat
 _Urgency _urgencyOf(DateTime deadline) {
@@ -80,7 +77,11 @@ TextStyle _text(
 
 Color get _softBorder => AppColors.softBorder;
 
-List<BoxShadow> _blueShadow({double blur = 8, double dy = 2, double alpha = 0.45}) {
+List<BoxShadow> _blueShadow({
+  double blur = 8,
+  double dy = 2,
+  double alpha = 0.45,
+}) {
   return [
     BoxShadow(
       color: AppColors.sekunder.withValues(alpha: alpha),
@@ -120,24 +121,39 @@ class _HomeViewState extends State<HomeView> {
   // Kosong = tampil kotak kosong. Nanti diisi dari penyimpanan Supabase.
   final List<String> _photoUrls = [];
 
-  // DATA CONTOH: ganti dengan data asli nanti.
-  final List<_Entry> _schedules = [
-    _Entry(title: 'Praktikum Multimedia', tag: 'Kuliah', deadline: _inDays(0)),
-    _Entry(title: 'Rapat kelompok', tag: 'Organisasi', deadline: _inDays(2)),
-    _Entry(title: 'Seminar Kewirausahaan', tag: 'Acara', deadline: _inDays(4)),
-    _Entry(title: 'Kunjungan industri', tag: 'Kuliah', deadline: _inDays(9)),
-  ];
+  // --------------------------------------------------------------------------
+  // DATA: diambil dari MipoStore (satu sumber untuk semua halaman)
+  // --------------------------------------------------------------------------
+  final _store = MipoStore.instance;
 
-  final List<_Entry> _tasks = [
-    _Entry(title: 'Laprak Multimedia', tag: 'Tugas', deadline: _inDays(0), status: 'To Do'),
-    _Entry(title: 'Animasi 3D', tag: 'Tugas', deadline: _inDays(2), status: 'In Progress'),
-    _Entry(title: 'Website Pemrograman', tag: 'Proyek', deadline: _inDays(5), status: 'To Do'),
-    _Entry(title: 'Laporan Bisnis', tag: 'Kelompok', deadline: _inDays(12), status: 'In Progress'),
-  ];
+  /// Kegiatan hari ini dan seterusnya.
+  List<_Entry> get _schedules => _store.upcomingSchedules
+      .map((s) => _Entry(title: s.title, tag: 'Acara', deadline: s.date))
+      .toList();
+
+  /// Tugas yang belum selesai (yang berstatus Done tidak ditampilkan).
+  List<_Entry> get _tasks => _store.pendingTasks
+      .map(
+        (t) => _Entry(
+          title: t.title,
+          tag: 'Tugas',
+          deadline: t.deadline,
+          status: t.status == ProgressStatus.inProgress
+              ? 'In Progress'
+              : 'To Do',
+        ),
+      )
+      .toList();
+
+  /// Dipanggil setiap data di store berubah, supaya Home digambar ulang.
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
+    _store.addListener(_onStoreChanged);
     final now = DateTime.now();
     _focusedDate = DateTime(now.year, now.month, 1);
     _scroll.addListener(() {
@@ -150,6 +166,7 @@ class _HomeViewState extends State<HomeView> {
 
   @override
   void dispose() {
+    _store.removeListener(_onStoreChanged);
     _scroll.dispose();
     super.dispose();
   }
@@ -160,7 +177,11 @@ class _HomeViewState extends State<HomeView> {
 
   void _changeMonth(int increment) {
     setState(() {
-      _focusedDate = DateTime(_focusedDate.year, _focusedDate.month + increment, 1);
+      _focusedDate = DateTime(
+        _focusedDate.year,
+        _focusedDate.month + increment,
+        1,
+      );
     });
   }
 
@@ -169,15 +190,19 @@ class _HomeViewState extends State<HomeView> {
     final media = MediaQuery.of(context);
 
     // Urutkan dari deadline paling dekat ke paling jauh.
-    final schedules = [..._schedules]..sort((a, b) => a.deadline.compareTo(b.deadline));
+    final schedules = [..._schedules]
+      ..sort((a, b) => a.deadline.compareTo(b.deadline));
     final tasks = [..._tasks]..sort((a, b) => a.deadline.compareTo(b.deadline));
-    final marked = {for (final e in [...schedules, ...tasks]) _dateOnly(e.deadline)};
+    final marked = {
+      for (final e in [...schedules, ...tasks]) _dateOnly(e.deadline),
+    };
 
     // Tinggi area Mipo dibuat tetap, supaya tinggi panel di bawahnya
     // bisa dihitung pasti (sisa layar).
     final petHeight = media.padding.top + 310;
-    final panelMinHeight =
-        media.size.height > petHeight ? media.size.height - petHeight : 0.0;
+    final panelMinHeight = media.size.height > petHeight
+        ? media.size.height - petHeight
+        : 0.0;
 
     return Scaffold(
       key: _scaffoldKey,
@@ -192,7 +217,7 @@ class _HomeViewState extends State<HomeView> {
             child: Stack(
               children: [
                 // 1. Lapisan bawah: Wallpaper + gurita
-                _buildPetSection(petHeight, media.padding.top, tasks),
+                _buildPetSection(petHeight, media.padding.top),
                 // 2. Lapisan atas: Panel putih ditaruh tepat di posisi petHeight (menutup 32px bawah wallpaper)
                 Padding(
                   padding: EdgeInsets.only(top: petHeight),
@@ -241,8 +266,13 @@ class _HomeViewState extends State<HomeView> {
                   color: AppColors.surface,
                   shape: BoxShape.circle,
                   border: Border.all(color: _softBorder, width: 1.2),
-                  boxShadow: _blueShadow(blur: 4, dy: 1, alpha: 0.2),                ),
-                child: Icon(Icons.menu_rounded, color: AppColors.tersier, size: 24),
+                  boxShadow: _blueShadow(blur: 4, dy: 1, alpha: 0.2),
+                ),
+                child: Icon(
+                  Icons.menu_rounded,
+                  color: AppColors.tersier,
+                  size: 24,
+                ),
               ),
             ),
             const SizedBox(width: gap),
@@ -283,14 +313,18 @@ class _HomeViewState extends State<HomeView> {
                                     Icon(
                                       Icons.search_rounded,
                                       size: 20,
-                                      color: AppColors.textDark.withValues(alpha: 0.45),
+                                      color: AppColors.textDark.withValues(
+                                        alpha: 0.45,
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
                                       AppStrings.t('ask_anything'),
                                       style: _text(
                                         14,
-                                        color: AppColors.textDark.withValues(alpha: 0.5),
+                                        color: AppColors.textDark.withValues(
+                                          alpha: 0.5,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -323,10 +357,13 @@ class _HomeViewState extends State<HomeView> {
 
   // --------------------------------------------------------------------------
   // PET MIPO + KALIMAT SINGKAT
+  // Warna dan pesan ditentukan oleh deadline terdekat di MipoStore
+  // (tugas belum selesai + kegiatan mendatang), sama dengan Virtual Pet.
   // --------------------------------------------------------------------------
-  String _petMessage(List<_Entry> tasks) {
-    if (tasks.isEmpty) return AppStrings.t('pet_all_done');
-    switch (_urgencyOf(tasks.first.deadline)) {
+  String _petMessage() {
+    final d = _store.nearestDeadline;
+    if (d == null) return AppStrings.t('pet_all_done');
+    switch (_urgencyOf(d)) {
       case _Urgency.panic:
         return AppStrings.t('pet_panic');
       case _Urgency.worry:
@@ -338,27 +375,30 @@ class _HomeViewState extends State<HomeView> {
     }
   }
 
-  Widget _buildPetSection(double height, double topInset, List<_Entry> tasks) {
-    String _petGif(List<_Entry> tasks) {
-      if (tasks.isEmpty) return 'assets/images/mipo_biru.gif';
-      switch (_urgencyOf(tasks.first.deadline)) {
-        case _Urgency.panic:
-          return 'assets/images/mipo_merah.gif';
-        case _Urgency.worry:
-          return 'assets/images/mipo_oranye.gif';
-        case _Urgency.alert:
-          return 'assets/images/mipo_kuning.gif';
-        case _Urgency.calm:
-          return 'assets/images/mipo_biru.gif';
-      }
+  String _petGif() {
+    final d = _store.nearestDeadline;
+    if (d == null) return 'assets/images/mipo_biru.gif';
+    switch (_urgencyOf(d)) {
+      case _Urgency.panic:
+        return 'assets/images/mipo_merah.gif';
+      case _Urgency.worry:
+        return 'assets/images/mipo_oranye.gif';
+      case _Urgency.alert:
+        return 'assets/images/mipo_kuning.gif';
+      case _Urgency.calm:
+        return 'assets/images/mipo_biru.gif';
     }
+  }
 
+  Widget _buildPetSection(double height, double topInset) {
     return Container(
       width: double.infinity,
       height: height + 32, // Tambah 32px agar wallpaper masuk ke belakang lengkungan kalender
       decoration: const BoxDecoration(
         image: DecorationImage(
-          image: AssetImage('assets/images/bg_home.png'), // <-- Ganti sesuai nama file PNG kamu
+          image: AssetImage(
+            'assets/images/bg_home.png',
+          ), // <-- Ganti sesuai nama file PNG kamu
           fit: BoxFit.cover, // Mengisi penuh area atas tanpa gepeng
           alignment: Alignment.topCenter,
         ),
@@ -371,7 +411,7 @@ class _HomeViewState extends State<HomeView> {
               pressedScale: 0.96,
               onTap: () => _go(const VirtualPetView()),
               child: Image.asset(
-                _petGif(tasks),
+                _petGif(),
                 width: 165,
                 height: 165,
                 fit: BoxFit.contain,
@@ -387,7 +427,7 @@ class _HomeViewState extends State<HomeView> {
                 border: Border.all(color: _softBorder, width: 1.2),
               ),
               child: Text(
-                _petMessage(tasks),
+                _petMessage(),
                 textAlign: TextAlign.center,
                 style: _text(12.5, weight: FontWeight.w600),
               ),
@@ -480,7 +520,10 @@ class _HomeViewState extends State<HomeView> {
                 Row(
                   children: [
                     for (int d = 0; d < 7; d++)
-                      _dayCell(DateTime(year, month, 1 - offset + w * 7 + d), marked),
+                      _dayCell(
+                        DateTime(year, month, 1 - offset + w * 7 + d),
+                        marked,
+                      ),
                   ],
                 ),
             ],
@@ -509,7 +552,8 @@ class _HomeViewState extends State<HomeView> {
   Widget _dayCell(DateTime day, Set<DateTime> marked) {
     final inMonth = day.month == _focusedDate.month;
     final now = DateTime.now();
-    final isToday = day.year == now.year && day.month == now.month && day.day == now.day;
+    final isToday =
+        day.year == now.year && day.month == now.month && day.day == now.day;
     final hasEntry = inMonth && marked.contains(_dateOnly(day));
 
     return Expanded(
@@ -533,7 +577,9 @@ class _HomeViewState extends State<HomeView> {
                   weight: inMonth ? FontWeight.w600 : FontWeight.w400,
                   color: isToday
                       ? AppColors.onAccent
-                      : AppColors.textDark.withValues(alpha: inMonth ? 1 : 0.28),
+                      : AppColors.textDark.withValues(
+                          alpha: inMonth ? 1 : 0.28,
+                        ),
                 ),
               ),
             ),
@@ -544,7 +590,9 @@ class _HomeViewState extends State<HomeView> {
               height: 5,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: hasEntry ? _urgencyColor(_urgencyOf(day)) : Colors.transparent,
+                color: hasEntry
+                    ? _urgencyColor(_urgencyOf(day))
+                    : Colors.transparent,
               ),
             ),
           ],
@@ -563,7 +611,8 @@ class _HomeViewState extends State<HomeView> {
         color: const Color.fromARGB(255, 224, 241, 255).withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: _softBorder, width: 1.2),
-        boxShadow: _blueShadow(blur: 4, dy: 1, alpha: 0.2),      ),
+        boxShadow: _blueShadow(blur: 4, dy: 1, alpha: 0.2),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -572,7 +621,10 @@ class _HomeViewState extends State<HomeView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _sectionTitle(AppStrings.t('home_activities'), () => _go(const CalendarView())),
+                _sectionTitle(
+                  AppStrings.t('home_activities'),
+                  () => _go(const CalendarView()),
+                ),
                 const SizedBox(height: 10),
                 if (schedules.isEmpty)
                   _emptyText(AppStrings.t('empty_activities'))
@@ -592,7 +644,10 @@ class _HomeViewState extends State<HomeView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _sectionTitle(AppStrings.t('home_photos'), () => _go(const FileView())),
+                _sectionTitle(
+                  AppStrings.t('home_photos'),
+                  () => _go(const FileView()),
+                ),
                 const SizedBox(height: 10),
                 _buildPhotoGrid(),
               ],
@@ -669,7 +724,10 @@ class _HomeViewState extends State<HomeView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle(AppStrings.t('home_tasks'), () => _go(const ProgressView())),
+          _sectionTitle(
+            AppStrings.t('home_tasks'),
+            () => _go(const ProgressView()),
+          ),
           const SizedBox(height: 10),
           if (tasks.isEmpty)
             _emptyText(AppStrings.t('empty_tasks_home'))
@@ -788,10 +846,7 @@ class _HomeViewState extends State<HomeView> {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: 6),
-                trailing,
-              ],
+              if (trailing != null) ...[const SizedBox(width: 6), trailing],
               const SizedBox(width: 10),
             ],
           ),

@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 
 enum AlarmRepeat { once, daily, weekly }
 
+enum ProgressStatus { todo, inProgress, done }
+
 DateTime _dOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
 DateTime _plusDays(int n) {
@@ -17,18 +19,22 @@ DateTime _plusDays(int n) {
   return DateTime(now.year, now.month, now.day + n);
 }
 
+int _idSeq = 0; // <- baris baru, di atas class
+
 class ScheduleItem {
+  final String id; // <- baru
   final String title; // tag / nama kegiatan
   final String description; // keterangan
   final DateTime date;
   final TimeOfDay time;
 
   ScheduleItem({
+    String? id, // <- baru (opsional)
     required this.title,
     required this.description,
     required this.date,
     required this.time,
-  });
+  }) : id = id ?? 's${_idSeq++}'; // <- baru
 }
 
 class AlarmItem {
@@ -72,12 +78,14 @@ class TaskRecord {
   final String title;
   final String description;
   final DateTime deadline;
+  ProgressStatus status;
 
   TaskRecord({
     required this.id,
     required this.title,
     required this.description,
     required this.deadline,
+    this.status = ProgressStatus.todo,
   });
 }
 
@@ -171,8 +179,7 @@ class MipoStore extends ChangeNotifier {
   final List<NoteItem> notes = [
     NoteItem(
       title: 'Ide animasi 3D',
-      content:
-          'Karakter utama berupa gurita biru yang suka berpetualang. Tambahkan adegan bawah air dengan cahaya lembut dari atas.',
+      content: 'Karakter utama berupa gurita biru yang suka berpetualang. Tambahkan adegan bawah air dengan cahaya lembut dari atas.',
     ),
     NoteItem(
       title: 'Belanja kebutuhan kuliah',
@@ -180,12 +187,12 @@ class MipoStore extends ChangeNotifier {
     ),
     NoteItem(
       title: 'Catatan seminar',
-      content:
-          'Pembicara menekankan pentingnya validasi ide sebelum membuat produk. Cari contoh studi kasus untuk laporan.',
+      content: 'Pembicara menekankan pentingnya validasi ide sebelum membuat produk. Cari contoh studi kasus untuk laporan.',
     ),
     NoteItem(
       title: 'Target minggu ini',
-      content: 'Selesaikan laprak, mulai kerangka website, dan istirahat cukup.',
+      content:
+          'Selesaikan laprak, mulai kerangka website, dan istirahat cukup.',
     ),
   ];
 
@@ -201,6 +208,7 @@ class MipoStore extends ChangeNotifier {
       title: 'Website Pemrograman',
       description: 'Desain dan pemrograman website memakai Visual Studio Code.',
       deadline: _plusDays(2),
+      status: ProgressStatus.inProgress,
     ),
     TaskRecord(
       id: 't3',
@@ -211,27 +219,126 @@ class MipoStore extends ChangeNotifier {
     TaskRecord(
       id: 't4',
       title: 'Esai Kewirausahaan',
-      description: 'Esai tentang peluang usaha di bidang kreatif, minimal 3 halaman.',
+      description:
+          'Esai tentang peluang usaha di bidang kreatif, minimal 3 halaman.',
       deadline: _plusDays(12),
+    ),
+    TaskRecord(
+      // <- t5 baru
+      id: 't5',
+      title: 'Laprak Produksi Multimedia',
+      description: 'Menyusun hasil praktikum produksi multimedia.',
+      deadline: _plusDays(-1),
+      status: ProgressStatus.done,
     ),
   ];
 
   final List<FileRecord> files = [
-    FileRecord(id: 'p1', name: 'Sketsa karakter', tag: 'Tugas', isPhoto: true, date: _plusDays(0)),
-    FileRecord(id: 'p2', name: 'Hasil render awal', tag: 'Tugas', isPhoto: true, date: _plusDays(0)),
-    FileRecord(id: 'p3', name: 'Foto kehadiran praktikum', tag: 'Kegiatan', isPhoto: true, date: _plusDays(-1)),
-    FileRecord(id: 'p4', name: 'Poster seminar', tag: 'Kegiatan', isPhoto: true, date: _plusDays(-3)),
-    FileRecord(id: 'p5', name: 'Desain halaman Home', tag: 'Tugas', isPhoto: true, date: _plusDays(-3)),
-    FileRecord(id: 'p6', name: 'Foto kunjungan industri', tag: 'Kegiatan', isPhoto: true, date: _plusDays(-6)),
-    FileRecord(id: 'p7', name: 'Papan tulis rapat', tag: 'Kegiatan', isPhoto: true, date: _plusDays(-8)),
-    FileRecord(id: 'p8', name: 'Wireframe website', tag: 'Tugas', isPhoto: true, date: _plusDays(-8)),
-    FileRecord(id: 'p9', name: 'Prototipe aplikasi', tag: 'Tugas', isPhoto: true, date: _plusDays(-8)),
-    FileRecord(id: 'd1', name: 'Laprak Animasi 3D.pdf', tag: 'Tugas', isPhoto: false, date: _plusDays(0)),
-    FileRecord(id: 'd2', name: 'Catatan Seminar.docx', tag: 'Kegiatan', isPhoto: false, date: _plusDays(-3)),
-    FileRecord(id: 'd3', name: 'Laporan Bisnis.pdf', tag: 'Tugas', isPhoto: false, date: _plusDays(-5)),
-    FileRecord(id: 'd4', name: 'Esai Kewirausahaan.docx', tag: 'Tugas', isPhoto: false, date: _plusDays(-8)),
-    FileRecord(id: 'd5', name: 'Jadwal Praktikum.pdf', tag: 'Kegiatan', isPhoto: false, date: _plusDays(-12)),
-    FileRecord(id: 'd6', name: 'Proposal Proyek.pdf', tag: 'Tugas', isPhoto: false, date: _plusDays(-20)),
+    FileRecord(
+      id: 'p1',
+      name: 'Sketsa karakter',
+      tag: 'Tugas',
+      isPhoto: true,
+      date: _plusDays(0),
+    ),
+    FileRecord(
+      id: 'p2',
+      name: 'Hasil render awal',
+      tag: 'Tugas',
+      isPhoto: true,
+      date: _plusDays(0),
+    ),
+    FileRecord(
+      id: 'p3',
+      name: 'Foto kehadiran praktikum',
+      tag: 'Kegiatan',
+      isPhoto: true,
+      date: _plusDays(-1),
+    ),
+    FileRecord(
+      id: 'p4',
+      name: 'Poster seminar',
+      tag: 'Kegiatan',
+      isPhoto: true,
+      date: _plusDays(-3),
+    ),
+    FileRecord(
+      id: 'p5',
+      name: 'Desain halaman Home',
+      tag: 'Tugas',
+      isPhoto: true,
+      date: _plusDays(-3),
+    ),
+    FileRecord(
+      id: 'p6',
+      name: 'Foto kunjungan industri',
+      tag: 'Kegiatan',
+      isPhoto: true,
+      date: _plusDays(-6),
+    ),
+    FileRecord(
+      id: 'p7',
+      name: 'Papan tulis rapat',
+      tag: 'Kegiatan',
+      isPhoto: true,
+      date: _plusDays(-8),
+    ),
+    FileRecord(
+      id: 'p8',
+      name: 'Wireframe website',
+      tag: 'Tugas',
+      isPhoto: true,
+      date: _plusDays(-8),
+    ),
+    FileRecord(
+      id: 'p9',
+      name: 'Prototipe aplikasi',
+      tag: 'Tugas',
+      isPhoto: true,
+      date: _plusDays(-8),
+    ),
+    FileRecord(
+      id: 'd1',
+      name: 'Laprak Animasi 3D.pdf',
+      tag: 'Tugas',
+      isPhoto: false,
+      date: _plusDays(0),
+    ),
+    FileRecord(
+      id: 'd2',
+      name: 'Catatan Seminar.docx',
+      tag: 'Kegiatan',
+      isPhoto: false,
+      date: _plusDays(-3),
+    ),
+    FileRecord(
+      id: 'd3',
+      name: 'Laporan Bisnis.pdf',
+      tag: 'Tugas',
+      isPhoto: false,
+      date: _plusDays(-5),
+    ),
+    FileRecord(
+      id: 'd4',
+      name: 'Esai Kewirausahaan.docx',
+      tag: 'Tugas',
+      isPhoto: false,
+      date: _plusDays(-8),
+    ),
+    FileRecord(
+      id: 'd5',
+      name: 'Jadwal Praktikum.pdf',
+      tag: 'Kegiatan',
+      isPhoto: false,
+      date: _plusDays(-12),
+    ),
+    FileRecord(
+      id: 'd6',
+      name: 'Proposal Proyek.pdf',
+      tag: 'Tugas',
+      isPhoto: false,
+      date: _plusDays(-20),
+    ),
   ];
 
   void addSchedule(ScheduleItem item) {
@@ -252,5 +359,51 @@ class MipoStore extends ChangeNotifier {
   void addNote(NoteItem item) {
     notes.add(item);
     notifyListeners();
+  }
+
+  void addTask(TaskRecord t) {
+    tasks.add(t);
+    notifyListeners();
+  }
+
+  void removeTask(String id) {
+    tasks.removeWhere((t) => t.id == id);
+    notifyListeners();
+  }
+
+  void setTaskStatus(TaskRecord t, ProgressStatus s) {
+    t.status = s;
+    notifyListeners();
+  }
+
+  void completeTask(String id) {
+    for (final t in tasks) {
+      if (t.id == id) t.status = ProgressStatus.done;
+    }
+    notifyListeners();
+  }
+
+  // ---- KEGIATAN (jadwal) ----
+  void removeSchedule(String id) {
+    schedules.removeWhere((s) => s.id == id);
+    notifyListeners();
+  }
+
+  // ---- ATURAN WARNA MIPO (satu-satunya, dipakai semua halaman) ----
+  List<TaskRecord> get pendingTasks =>
+      tasks.where((t) => t.status != ProgressStatus.done).toList();
+
+  List<ScheduleItem> get upcomingSchedules {
+    final today = _dOnly(DateTime.now());
+    return schedules.where((s) => !_dOnly(s.date).isBefore(today)).toList();
+  }
+
+  DateTime? get nearestDeadline {
+    final dates = <DateTime>[
+      ...pendingTasks.map((t) => t.deadline),
+      ...upcomingSchedules.map((s) => s.date),
+    ];
+    if (dates.isEmpty) return null;
+    return dates.reduce((a, b) => a.isBefore(b) ? a : b);
   }
 }

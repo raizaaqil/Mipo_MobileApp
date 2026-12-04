@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
+import '../data/mipo_store.dart';  
 import '../widgets/tap_scale.dart';
 
 // ============================================================================
@@ -9,7 +10,7 @@ import '../widgets/tap_scale.dart';
 // (Sementara disimpan di memori. Nanti disambungkan ke database.)
 // ============================================================================
 
-enum ProgressStatus { todo, inProgress, done }
+typedef ProgressTask = TaskRecord;    
 
 extension _StatusLabel on ProgressStatus {
   String get label {
@@ -24,21 +25,6 @@ extension _StatusLabel on ProgressStatus {
   }
 }
 
-class ProgressTask {
-  final String id;
-  final String title;
-  final String description;
-  final DateTime deadline;
-  ProgressStatus status;
-
-  ProgressTask({
-    required this.id,
-    required this.title,
-    required this.description,
-    required this.deadline,
-    this.status = ProgressStatus.todo,
-  });
-}
 
 // ============================================================================
 // WARNA URGENSI (sama persis dengan Virtual Pet)
@@ -146,45 +132,24 @@ class _ProgressViewState extends State<ProgressView> {
   String? _expandedId;
 
   // DATA CONTOH: ganti dengan data asli nanti.
-  final List<ProgressTask> _tasks = [
-    ProgressTask(
-      id: 't1',
-      title: 'Laprak Animasi 3D',
-      description:
-          'Mengerjakan laporan praktikum animasi 3D, membuat karakter dengan teknik edge modeling.',
-      deadline: _inDays(0),
-    ),
-    ProgressTask(
-      id: 't2',
-      title: 'Website Pemrograman',
-      description:
-          'Mengerjakan desain dan pemrograman web, membuat website memakai Visual Studio Code.',
-      deadline: _inDays(2),
-      status: ProgressStatus.inProgress,
-    ),
-    ProgressTask(
-      id: 't3',
-      title: 'Laporan Bisnis Kelompok',
-      description:
-          'Menjalankan usaha kelompok dan menyusun laporan hasil usahanya.',
-      deadline: _inDays(5),
-    ),
-    ProgressTask(
-      id: 't4',
-      title: 'Esai Kewirausahaan',
-      description:
-          'Menulis esai tentang peluang usaha di bidang kreatif, minimal 3 halaman.',
-      deadline: _inDays(12),
-    ),
-    ProgressTask(
-      id: 't5',
-      title: 'Laprak Produksi Multimedia',
-      description:
-          'Menyusun hasil praktikum produksi multimedia dan melengkapi bagian-bagian laporan.',
-      deadline: _inDays(-1),
-      status: ProgressStatus.done,
-    ),
-  ];
+  final _store = MipoStore.instance;
+  List<ProgressTask> get _tasks => _store.tasks;
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
 
   List<ProgressTask> _itemsOf(ProgressStatus s) {
     final list = _tasks.where((t) => t.status == s).toList();
@@ -199,21 +164,17 @@ class _ProgressViewState extends State<ProgressView> {
     setState(() => _expandedId = _expandedId == id ? null : id);
   }
 
-  void _move(ProgressTask t, ProgressStatus to) {
-    setState(() {
-      t.status = to;
-      _expandedId = null;
-    });
+   void _move(ProgressTask t, ProgressStatus to) {
+    _store.setTaskStatus(t, to);
+    setState(() => _expandedId = null);
     _toast(AppStrings.t('moved_to', {'s': to.label}));
   }
 
   Future<void> _confirmDelete(ProgressTask t) async {
     final ok = await _showFloating<bool>(_ConfirmDelete(task: t));
     if (ok == true && mounted) {
-      setState(() {
-        _tasks.removeWhere((e) => e.id == t.id);
-        _expandedId = null;
-      });
+      _store.removeTask(t.id);                      // <- ganti baris removeWhere
+      setState(() => _expandedId = null);
       _toast(AppStrings.t('task_discarded'));
     }
   }
@@ -222,8 +183,8 @@ class _ProgressViewState extends State<ProgressView> {
     final created = await _showFloating<ProgressTask>(const _AddTaskDialog());
     if (created != null && mounted) {
       setState(() {
-        _tasks.add(created);
-        _expandedId = null;
+        _store.addTask(created);                      // <- ganti baris _tasks.add
+      setState(() => _expandedId = null);
       });
       _toast(AppStrings.t('task_added_todo'));
     }

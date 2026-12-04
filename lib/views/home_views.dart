@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+
 import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
@@ -120,7 +121,8 @@ class _HomeViewState extends State<HomeView> {
 
   // Foto hasil jepretan user untuk mengerjakan tugas (URL).
   // Kosong = tampil kotak kosong. Nanti diisi dari penyimpanan Supabase.
-  final List<String> _photoUrls = [];
+  List<FileRecord> get _recentPhotos =>
+      MipoStore.instance.files.where((f) => f.isPhoto && f.url != null).take(4).toList();
 
   // --------------------------------------------------------------------------
   // DATA: diambil dari MipoStore (satu sumber untuk semua halaman)
@@ -678,7 +680,8 @@ class _HomeViewState extends State<HomeView> {
   }
 
   Widget _photoTile(int i) {
-    final hasPhoto = i < _photoUrls.length;
+    final photos = _recentPhotos;
+    final hasPhoto = i < photos.length;
     return TapScale(
       pressedScale: 0.9,
       onTap: () => _go(const FileView()),
@@ -692,7 +695,7 @@ class _HomeViewState extends State<HomeView> {
           ),
           child: hasPhoto
               ? Image.network(
-                  _photoUrls[i],
+                  photos[i].url!,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => _photoPlaceholder(),
                 )

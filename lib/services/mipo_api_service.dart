@@ -49,7 +49,8 @@ class MipoApiService {
 
   static Future<Map<String, dynamic>> uploadFile({
     required int userId,
-    required File file,
+    required Uint8List bytes,
+    required String fileName,
     required String kategoriFolder,
     required String deskripsiKonten,
     bool isPhoto = false,
@@ -60,7 +61,7 @@ class MipoApiService {
     request.fields['kategori_folder'] = kategoriFolder;
     request.fields['deskripsi_konten'] = deskripsiKonten;
     request.fields['is_photo'] = isPhoto ? '1' : '0';
-    request.files.add(await http.MultipartFile.fromPath('file', file.path));
+    request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
 
     var streamedResponse = await request.send();
     var response = await http.Response.fromStream(streamedResponse);
@@ -113,6 +114,23 @@ class MipoApiService {
 
     var streamedResponse = await request.send();
     var response = await http.Response.fromStream(streamedResponse);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+
+  static Future<Map<String, dynamic>> deleteFile({
+    required int userId,
+    required int fileId,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api_files.php'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'action': 'delete',
+        'user_id': userId,
+        'id': fileId,
+      }),
+    );
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 

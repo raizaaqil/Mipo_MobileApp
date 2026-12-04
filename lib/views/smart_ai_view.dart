@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:math';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
 import '../core/app_strings.dart';
@@ -76,6 +78,20 @@ class ScheduleItem {
   final Map<String, dynamic>? rawData;
 
   const ScheduleItem(this.time, this.activity, {this.rawData});
+
+  Map<String, dynamic> toJson() => {
+        'time': time,
+        'activity': activity,
+        if (rawData != null) 'rawData': rawData,
+      };
+
+  factory ScheduleItem.fromJson(Map<String, dynamic> j) => ScheduleItem(
+        (j['time'] ?? '').toString(),
+        (j['activity'] ?? '').toString(),
+        rawData: j['rawData'] is Map
+            ? Map<String, dynamic>.from(j['rawData'] as Map)
+            : null,
+      );
 }
 
 /// Satu rekomendasi susunan jadwal dari AI.
@@ -84,6 +100,18 @@ class ScheduleOption {
   final List<ScheduleItem> items;
 
   const ScheduleOption({required this.title, required this.items});
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'items': items.map((e) => e.toJson()).toList(),
+      };
+
+  factory ScheduleOption.fromJson(Map<String, dynamic> j) => ScheduleOption(
+        title: (j['title'] ?? '').toString(),
+        items: ((j['items'] as List?) ?? [])
+            .map((e) => ScheduleItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+      );
 }
 
 class _Message {
@@ -98,7 +126,32 @@ class _Message {
     required this.isUser,
     this.options,
     this.searchResults,
+    this.acceptedIndex,
   });
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'isUser': isUser,
+        if (options != null) 'options': options!.map((e) => e.toJson()).toList(),
+        if (searchResults != null) 'searchResults': searchResults,
+        if (acceptedIndex != null) 'acceptedIndex': acceptedIndex,
+      };
+
+  factory _Message.fromJson(Map<String, dynamic> j) => _Message(
+        text: (j['text'] ?? '').toString(),
+        isUser: j['isUser'] == true,
+        options: j['options'] is List
+            ? (j['options'] as List)
+                .map((e) => ScheduleOption.fromJson(Map<String, dynamic>.from(e as Map)))
+                .toList()
+            : null,
+        searchResults: j['searchResults'] is List
+            ? (j['searchResults'] as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList()
+            : null,
+        acceptedIndex: j['acceptedIndex'] as int?,
+      );
 }
 
 class _Chat {
@@ -113,6 +166,22 @@ class _Chat {
     this.pinned = false,
     List<_Message>? messages,
   }) : messages = messages ?? [];
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'pinned': pinned,
+        'messages': messages.map((m) => m.toJson()).toList(),
+      };
+
+  factory _Chat.fromJson(Map<String, dynamic> j) => _Chat(
+        id: (j['id'] ?? '').toString(),
+        title: (j['title'] ?? '').toString(),
+        pinned: j['pinned'] == true,
+        messages: ((j['messages'] as List?) ?? [])
+            .map((e) => _Message.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+      );
 }
 
 // ===========================================================
@@ -192,27 +261,33 @@ class _SmartAiViewState extends State<SmartAiView> {
 
   String? _activeChatId;
 
-  final List<_Chat> _chats = [
-    _seedChat('1', AppStrings.t('ai_chat1'), pinned: true),
-    _seedChat('2', AppStrings.t('ai_chat2'), pinned: true),
-    _seedChat('3', AppStrings.t('ai_chat3'), pinned: true),
-    _seedChat('4', AppStrings.t('ai_chat4')),
-    _seedChat('5', AppStrings.t('ai_chat5')),
-  ];
+  final List<_Chat> _chats = [];
 
-  static _Chat _seedChat(String id, String title, {bool pinned = false}) {
-    return _Chat(
-      id: id,
-      title: title,
-      pinned: pinned,
-      messages: [
-        _Message(text: title, isUser: true),
-        _Message(
-          text: AppStrings.t('ai_seed_reply'),
-          isUser: false,
-        ),
-      ],
-    );
+  String get _storageKey => 'smart_ai_chats_${widget.userId}';
+
+  Future<void> _loadChats() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final list = jsonDecode(raw) as List;
+      if (!mounted) return;
+      setState(() {
+        _chats
+          ..clear()
+          ..addAll(list.map((e) => _Chat.fromJson(Map<String, dynamic>.from(e as Map))));
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveChats() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _storageKey,
+        jsonEncode(_chats.map((c) => c.toJson()).toList()),
+      );
+    } catch (_) {}
   }
 
   _Chat? get _activeChat {
@@ -226,6 +301,7 @@ class _SmartAiViewState extends State<SmartAiView> {
   void initState() {
     super.initState();
     _greetingIdx = _random.nextInt(_greetingKeys.length);
+    _loadChats();
     _inputFocus.addListener(() {
       if (!mounted) return;
       setState(() => _isFocused = _inputFocus.hasFocus);
@@ -298,6 +374,7 @@ class _SmartAiViewState extends State<SmartAiView> {
       return;
     }
     setState(() => chat.pinned = !chat.pinned);
+    _saveChats();
   }
 
   void _showPinNotice(String message) {
@@ -363,6 +440,7 @@ class _SmartAiViewState extends State<SmartAiView> {
       chat.messages.add(_Message(text: text, isUser: true));
       _isWaiting = true;
     });
+    _saveChats();
     _scrollToBottom();
 
     final reply = await _fetchAiReply(text, historySebelumPesan);
@@ -372,6 +450,7 @@ class _SmartAiViewState extends State<SmartAiView> {
       chat.messages.add(reply);
       _isWaiting = false;
     });
+    _saveChats();
     _scrollToBottom();
   }
 
@@ -520,6 +599,7 @@ class _SmartAiViewState extends State<SmartAiView> {
         ),
       );
     });
+    _saveChats();
     widget.onScheduleAccepted?.call(option);
     _scrollToBottom();
 

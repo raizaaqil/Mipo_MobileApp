@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../services/mipo_api_service.dart';
 
@@ -157,7 +158,7 @@ class MipoStore extends ChangeNotifier {
         final tgl = _parseDate(m['tanggal']?.toString());
         final jam = _parseTime(m['jam_mulai']?.toString());
 
-        if (kat == 'task' || kat == 'tugas') {
+        if (kat.toLowerCase() == 'task' || kat.toLowerCase() == 'tugas') {
           final st = (m['status'] ?? 'todo').toString();
           final pStatus = st == 'done'
               ? ProgressStatus.done
@@ -203,18 +204,57 @@ class MipoStore extends ChangeNotifier {
       for (final f in rawFiles) {
         final m = Map<String, dynamic>.from(f as Map);
         final path = (m['file_path'] ?? '').toString();
+        final fileName = path.split('/').last;
         files.add(FileRecord(
           id: '${m['id']}',
           name: (m['nama_file'] ?? '').toString(),
           tag: (m['kategori_folder'] ?? 'Tugas').toString(),
           isPhoto: m['is_photo'] == 1 || m['is_photo'] == true,
           date: _parseDate(m['uploaded_at']?.toString()),
-          url: path.isNotEmpty ? '${MipoApiService.baseUrl}/$path' : null,
+          url: fileName.isNotEmpty
+              ? '${MipoApiService.baseUrl}/api_files.php?action=view&file=${Uri.encodeComponent(fileName)}'
+              : null,
         ));
       }
       notifyListeners();
     } catch (_) {
       notifyListeners();
+    }
+  }
+
+
+  Future<void> uploadAndAddFile({
+    required Uint8List bytes,
+    required String fileName,
+    required String tag,
+    required bool isPhoto,
+    String description = '',
+  }) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+    try {
+      await MipoApiService.uploadFile(
+        userId: uid,
+        bytes: bytes,
+        fileName: fileName,
+        kategoriFolder: tag,
+        deskripsiKonten: description,
+        isPhoto: isPhoto,
+      );
+      await loadFromBackend(uid);
+    } catch (_) {}
+  }
+
+
+  Future<void> removeFile(String id) async {
+    files.removeWhere((f) => f.id == id);
+    notifyListeners();
+    final uid = currentUserId;
+    final numId = int.tryParse(id);
+    if (uid != null && numId != null) {
+      try {
+        await MipoApiService.deleteFile(userId: uid, fileId: numId);
+      } catch (_) {}
     }
   }
 

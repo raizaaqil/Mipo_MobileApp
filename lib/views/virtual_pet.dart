@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
@@ -267,9 +268,23 @@ class _VirtualPetViewState extends State<VirtualPetView> {
 
   Future<void> _pickFile(TaskItem item, {required bool isTask}) async {
     try {
-      final result = await FilePicker.platform.pickFiles();
+      final result = await FilePicker.platform.pickFiles(withData: true);
+      if (!mounted || result == null || result.files.isEmpty) return;
+      final picked = result.files.single;
+      final bytes = picked.bytes;
+      if (bytes != null) {
+        final ext = (picked.extension ?? '').toLowerCase();
+        final isPhoto = ['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext);
+        await MipoStore.instance.uploadAndAddFile(
+          bytes: bytes,
+          fileName: picked.name,
+          tag: isTask ? 'Tugas' : 'Kegiatan',
+          isPhoto: isPhoto,
+          description: item.title,
+        );
+      }
       if (!mounted) return;
-      if (result != null) _complete(item, isTask: isTask);
+      _complete(item, isTask: isTask);
     } catch (_) {
       if (mounted) _toast(AppStrings.t('pet_file_fail'));
     }
@@ -283,12 +298,22 @@ class _VirtualPetViewState extends State<VirtualPetView> {
         _toast(AppStrings.t('pet_no_camera'));
         return;
       }
-      final result = await Navigator.push<bool>(
+      final bytes = await Navigator.push<Uint8List?>(
         context,
         MaterialPageRoute(builder: (_) => CameraScreen(camera: cameras.first)),
       );
       if (!mounted) return;
-      if (result == true) _complete(item, isTask: isTask);
+      if (bytes != null) {
+        await MipoStore.instance.uploadAndAddFile(
+          bytes: bytes,
+          fileName: 'report_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          tag: isTask ? 'Tugas' : 'Kegiatan',
+          isPhoto: true,
+          description: item.title,
+        );
+        if (!mounted) return;
+        _complete(item, isTask: isTask);
+      }
     } catch (_) {
       if (mounted) _toast(AppStrings.t('pet_cam_fail'));
     }
@@ -971,7 +996,10 @@ class _CameraScreenState extends State<CameraScreen> {
         MaterialPageRoute(builder: (_) => ImagePreviewScreen(imagePath: image.path)),
       );
       if (!mounted) return;
-      if (result == true) Navigator.pop(context, true);
+      if (result == true) {
+        final bytes = await image.readAsBytes();
+        if (mounted) Navigator.pop(context, bytes);
+      }
     } catch (e) {
       debugPrint('Error camera: $e');
     } finally {

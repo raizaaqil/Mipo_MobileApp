@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../widgets/photo_picker_sheet.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_colors.dart';
 import '../core/app_strings.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/photo_picker_sheet.dart';
 import '../widgets/soft_ui.dart';
 import '../widgets/tap_scale.dart';
 import 'setting_view.dart';
@@ -65,94 +65,132 @@ class ProfileView extends StatelessWidget {
       );
     }
 
-    return SoftPage(
-      title: context.tr('profile'),
+    // Kartu kiri: foto profil + tombol Ganti Foto
+    final photoCard = SoftCard(
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SoftFadeIn(
-            child: Center(
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _pickAndUploadPhoto(context),
-                  child: Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      Container(
-                        width: 92,
-                        height: 92,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          shape: BoxShape.circle,
-                        ),
-                        child: ClipOval(
-                          child: auth.photoUrl != null
-                              ? Image.network(
-                                  auth.photoUrl!,
-                                  width: 92,
-                                  height: 92,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Icon(
-                                    Icons.person_rounded,
-                                    size: 48,
-                                    color: AppColors.tersier,
-                                  ),
-                                )
-                              : Icon(
-                                  Icons.person_rounded,
-                                  size: 48,
-                                  color: AppColors.tersier,
-                                ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _pickAndUploadPhoto(context),
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: softBorder, width: 1.2),
+                ),
+                child: ClipOval(
+                  child: auth.photoUrl != null
+                      ? Image.network(
+                          auth.photoUrl!,
+                          width: 96,
+                          height: 96,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Icon(
+                            Icons.person_rounded,
+                            size: 50,
+                            color: AppColors.tersier,
+                          ),
+                        )
+                      : Icon(
+                          Icons.person_rounded,
+                          size: 50,
                           color: AppColors.tersier,
-                          shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          SoftFadeIn(
-            child: SoftCard(
-              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-              child: Column(
+          const SizedBox(height: 14),
+          TapScale(
+            pressedScale: 0.95,
+            onTap: () => _pickAndUploadPhoto(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: softBorder, width: 1.2),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  TapScale(
-                    pressedScale: 0.94,
-                    onTap: () {},
-                    child: Image.asset(
-                      'assets/images/mipo_biru.gif',
-                      height: 130,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.bubble_chart_rounded,
-                        size: 90,
-                        color: AppColors.tersier,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: softBorder, width: 1.2),
-                    ),
+                  Icon(Icons.camera_alt_rounded,
+                      size: 15, color: AppColors.tersier),
+                  const SizedBox(width: 6),
+                  Flexible(
                     child: Text(
-                      auth.petName,
-                      style: softText(14, weight: FontWeight.w700),
+                      context.tr('change_photo'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: softText(12, weight: FontWeight.w700),
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // Kartu kanan: Pet
+    final petCard = SoftCard(
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          TapScale(
+            pressedScale: 0.94,
+            onTap: () {},
+            child: Image.asset(
+              'assets/images/mipo_biru.gif',
+              height: 96,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Icon(
+                Icons.bubble_chart_rounded,
+                size: 70,
+                color: AppColors.tersier,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: softBorder, width: 1.2),
+            ),
+            child: Text(
+              auth.petName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: softText(13, weight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return SoftPage(
+      title: context.tr('profile'),
+      child: Column(
+        children: [
+          // Dua kartu berdampingan, tinggi disamakan
+          SoftFadeIn(
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: photoCard),
+                  const SizedBox(width: 14), // jarak antar kartu
+                  Expanded(child: petCard),
                 ],
               ),
             ),

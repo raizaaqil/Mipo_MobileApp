@@ -1017,6 +1017,23 @@ class _FilePreview extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              TapScale(
+                pressedScale: 0.85,
+                onTap: () async {
+                  Navigator.of(context).pop();
+                  await MipoStore.instance.removeFile(entry.id);
+                },
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.redAccent),
+                ),
+              ),
+              const SizedBox(width: 6),
               const _CloseButton(),
             ],
           ),

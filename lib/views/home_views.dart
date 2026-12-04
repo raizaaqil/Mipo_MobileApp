@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
@@ -281,7 +282,7 @@ class _HomeViewState extends State<HomeView> {
                 alignment: Alignment.centerRight,
                 child: TapScale(
                   pressedScale: 0.96,
-                  onTap: () => _go(const SmartAiView()),
+                  onTap: () => _go(SmartAiView(userId: context.read<AuthProvider>().userId ?? 1)),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 450),
                     curve: Curves.easeInOutCubic,

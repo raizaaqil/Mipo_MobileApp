@@ -6,6 +6,7 @@ import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
 import '../widgets/tap_scale.dart';
+import '../data/mipo_store.dart';
 import 'virtual_pet.dart';
 
 // ============================================================================
@@ -107,33 +108,30 @@ class _FileViewState extends State<FileView> {
   String _query = '';
 
   // DATA CONTOH: ganti dengan data asli nanti.
-  late final List<FileEntry> _entries = [
-    FileEntry(id: 'p1', name: 'Sketsa karakter', tag: 'Tugas', kind: FileKind.photo, date: _inDays(0)),
-    FileEntry(id: 'p2', name: 'Hasil render awal', tag: 'Tugas', kind: FileKind.photo, date: _inDays(0)),
-    FileEntry(id: 'p3', name: 'Foto kehadiran praktikum', tag: 'Kegiatan', kind: FileKind.photo, date: _inDays(-1)),
-    FileEntry(id: 'p4', name: 'Poster seminar', tag: 'Kegiatan', kind: FileKind.photo, date: _inDays(-3)),
-    FileEntry(id: 'p5', name: 'Desain halaman Home', tag: 'Tugas', kind: FileKind.photo, date: _inDays(-3)),
-    FileEntry(id: 'p6', name: 'Foto kunjungan industri', tag: 'Kegiatan', kind: FileKind.photo, date: _inDays(-6)),
-    FileEntry(id: 'p7', name: 'Papan tulis rapat', tag: 'Kegiatan', kind: FileKind.photo, date: _inDays(-8)),
-    FileEntry(id: 'p8', name: 'Wireframe website', tag: 'Tugas', kind: FileKind.photo, date: _inDays(-8)),
-    FileEntry(id: 'p9', name: 'Prototipe aplikasi', tag: 'Tugas', kind: FileKind.photo, date: _inDays(-8)),
-    FileEntry(id: 'd1', name: 'Laprak Animasi 3D.pdf', tag: 'Tugas', kind: FileKind.document, date: _inDays(0)),
-    FileEntry(id: 'd2', name: 'Catatan Seminar.docx', tag: 'Kegiatan', kind: FileKind.document, date: _inDays(-3)),
-    FileEntry(id: 'd3', name: 'Laporan Bisnis.pdf', tag: 'Tugas', kind: FileKind.document, date: _inDays(-5)),
-    FileEntry(id: 'd4', name: 'Esai Kewirausahaan.docx', tag: 'Tugas', kind: FileKind.document, date: _inDays(-8)),
-    FileEntry(id: 'd5', name: 'Jadwal Praktikum.pdf', tag: 'Kegiatan', kind: FileKind.document, date: _inDays(-12)),
-    FileEntry(id: 'd6', name: 'Proposal Proyek.pdf', tag: 'Tugas', kind: FileKind.document, date: _inDays(-20)),
-  ];
+  List<FileEntry> get _entries => MipoStore.instance.files
+      .map((f) => FileEntry(
+            id: f.id,
+            name: f.name,
+            tag: f.tag,
+            kind: f.isPhoto ? FileKind.photo : FileKind.document,
+            date: f.date,
+            url: f.url,
+          ))
+      .toList();
+
+  void _onStore() { if (mounted) setState(() {}); }
 
   @override
   void initState() {
     super.initState();
+    MipoStore.instance.addListener(_onStore);
     final now = DateTime.now();
     _focusedMonth = DateTime(now.year, now.month, 1);
   }
 
   @override
   void dispose() {
+    MipoStore.instance.removeListener(_onStore);
     _searchCtrl.dispose();
     super.dispose();
   }

@@ -1,12 +1,5 @@
 import 'package:flutter/material.dart';
-
-// ============================================================================
-// DATA BERSAMA MIPO (sementara disimpan di memori)
-//
-// Satu tempat untuk jadwal, alarm, notes, tugas, dan file. Halaman yang
-// memakainya otomatis ikut berubah saat datanya berubah (lewat addListener).
-// Nanti isi file ini bisa diganti agar membaca dan menulis ke Supabase.
-// ============================================================================
+import '../services/mipo_api_service.dart';
 
 enum AlarmRepeat { once, daily, weekly }
 
@@ -14,43 +7,59 @@ enum ProgressStatus { todo, inProgress, done }
 
 DateTime _dOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
-DateTime _plusDays(int n) {
-  final now = DateTime.now();
-  return DateTime(now.year, now.month, now.day + n);
+int _idSeq = 0;
+
+String _fmtDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+String _fmtTime(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
+
+TimeOfDay _parseTime(String? s) {
+  if (s == null || !s.contains(':')) return const TimeOfDay(hour: 8, minute: 0);
+  final parts = s.split(':');
+  return TimeOfDay(
+    hour: int.tryParse(parts[0]) ?? 8,
+    minute: int.tryParse(parts[1]) ?? 0,
+  );
 }
 
-int _idSeq = 0; // <- baris baru, di atas class
+DateTime _parseDate(String? s) {
+  if (s == null || s.isEmpty) return DateTime.now();
+  return DateTime.tryParse(s) ?? DateTime.now();
+}
 
 class ScheduleItem {
-  final String id; // <- baru
-  final String title; // tag / nama kegiatan
-  final String description; // keterangan
+  final String id;
+  final String title;
+  final String description;
   final DateTime date;
   final TimeOfDay time;
 
   ScheduleItem({
-    String? id, // <- baru (opsional)
+    String? id,
     required this.title,
     required this.description,
     required this.date,
     required this.time,
-  }) : id = id ?? 's${_idSeq++}'; // <- baru
+  }) : id = id ?? 's${_idSeq++}';
 }
 
 class AlarmItem {
-  final String title; // tag / nama alarm
-  final DateTime date; // tanggal mulai
+  final String id;
+  final String title;
+  final DateTime date;
   final TimeOfDay time;
   final AlarmRepeat repeat;
 
   AlarmItem({
+    String? id,
     required this.title,
     required this.date,
     required this.time,
     this.repeat = AlarmRepeat.once,
-  });
+  }) : id = id ?? 'a${_idSeq++}';
 
-  /// Apakah alarm ini berbunyi pada tanggal [day]?
   bool occursOn(DateTime day) {
     final start = _dOnly(date);
     final d = _dOnly(day);
@@ -66,13 +75,14 @@ class AlarmItem {
 }
 
 class NoteItem {
+  final String id;
   final String title;
   final String content;
 
-  NoteItem({required this.title, required this.content});
+  NoteItem({String? id, required this.title, required this.content})
+      : id = id ?? 'n${_idSeq++}';
 }
 
-/// Tugas yang punya deadline.
 class TaskRecord {
   final String id;
   final String title;
@@ -89,13 +99,13 @@ class TaskRecord {
   });
 }
 
-/// Foto atau dokumen yang pernah dikumpulkan.
 class FileRecord {
   final String id;
   final String name;
   final String tag;
   final bool isPhoto;
   final DateTime date;
+  final String? url;
 
   FileRecord({
     required this.id,
@@ -103,293 +113,242 @@ class FileRecord {
     required this.tag,
     required this.isPhoto,
     required this.date,
+    this.url,
   });
 }
 
 class MipoStore extends ChangeNotifier {
   MipoStore._();
-
   static final MipoStore instance = MipoStore._();
 
-  // DATA CONTOH: ganti dengan data asli nanti.
-  final List<ScheduleItem> schedules = [
-    ScheduleItem(
-      title: 'Praktikum Multimedia',
-      description: 'Bawa laptop dan kabel LAN',
-      date: _plusDays(0),
-      time: const TimeOfDay(hour: 8, minute: 0),
-    ),
-    ScheduleItem(
-      title: 'Konsultasi dosen',
-      description: 'Bawa draf laporan akhir',
-      date: _plusDays(1),
-      time: const TimeOfDay(hour: 13, minute: 0),
-    ),
-    ScheduleItem(
-      title: 'Rapat kelompok',
-      description: 'Bahas pembagian tugas animasi',
-      date: _plusDays(2),
-      time: const TimeOfDay(hour: 15, minute: 30),
-    ),
-    ScheduleItem(
-      title: 'Seminar Kewirausahaan',
-      description: 'Aula utama gedung B',
-      date: _plusDays(4),
-      time: const TimeOfDay(hour: 9, minute: 0),
-    ),
-    ScheduleItem(
-      title: 'Kunjungan industri',
-      description: 'Kumpul di parkiran kampus',
-      date: _plusDays(9),
-      time: const TimeOfDay(hour: 7, minute: 0),
-    ),
-    ScheduleItem(
-      title: 'Presentasi proyek akhir',
-      description: 'Siapkan slide dan demo aplikasi',
-      date: _plusDays(14),
-      time: const TimeOfDay(hour: 10, minute: 0),
-    ),
-  ];
+  int? currentUserId;
+  final List<ScheduleItem> schedules = [];
+  final List<AlarmItem> alarms = [];
+  final List<NoteItem> notes = [];
+  final List<TaskRecord> tasks = [];
+  final List<FileRecord> files = [];
 
-  final List<AlarmItem> alarms = [
-    AlarmItem(
-      title: 'Bangun pagi',
-      date: _plusDays(0),
-      time: const TimeOfDay(hour: 5, minute: 30),
-      repeat: AlarmRepeat.daily,
-    ),
-    AlarmItem(
-      title: 'Berangkat kuliah',
-      date: _plusDays(0),
-      time: const TimeOfDay(hour: 7, minute: 0),
-      repeat: AlarmRepeat.weekly,
-    ),
-    AlarmItem(
-      title: 'Kerjakan laprak',
-      date: _plusDays(0),
-      time: const TimeOfDay(hour: 20, minute: 0),
-    ),
-    AlarmItem(
-      title: 'Ingat rapat kelompok',
-      date: _plusDays(2),
-      time: const TimeOfDay(hour: 14, minute: 30),
-    ),
-  ];
+  void clear() {
+    currentUserId = null;
+    schedules.clear();
+    alarms.clear();
+    notes.clear();
+    tasks.clear();
+    files.clear();
+    notifyListeners();
+  }
 
-  final List<NoteItem> notes = [
-    NoteItem(
-      title: 'Ide animasi 3D',
-      content: 'Karakter utama berupa gurita biru yang suka berpetualang. Tambahkan adegan bawah air dengan cahaya lembut dari atas.',
-    ),
-    NoteItem(
-      title: 'Belanja kebutuhan kuliah',
-      content: 'Kertas A3, tinta printer, dan flashdisk cadangan.',
-    ),
-    NoteItem(
-      title: 'Catatan seminar',
-      content: 'Pembicara menekankan pentingnya validasi ide sebelum membuat produk. Cari contoh studi kasus untuk laporan.',
-    ),
-    NoteItem(
-      title: 'Target minggu ini',
-      content:
-          'Selesaikan laprak, mulai kerangka website, dan istirahat cukup.',
-    ),
-  ];
+  Future<void> loadFromBackend(int userId) async {
+    currentUserId = userId;
+    try {
+      final res = await MipoApiService.getSchedulesAndPet(userId);
+      final rawScheds = (res['schedules'] as List<dynamic>?) ?? [];
+      schedules.clear();
+      tasks.clear();
+      alarms.clear();
+      notes.clear();
 
-  final List<TaskRecord> tasks = [
-    TaskRecord(
-      id: 't1',
-      title: 'Laprak Animasi 3D',
-      description: 'Laporan praktikum animasi 3D dengan teknik edge modeling.',
-      deadline: _plusDays(0),
-    ),
-    TaskRecord(
-      id: 't2',
-      title: 'Website Pemrograman',
-      description: 'Desain dan pemrograman website memakai Visual Studio Code.',
-      deadline: _plusDays(2),
-      status: ProgressStatus.inProgress,
-    ),
-    TaskRecord(
-      id: 't3',
-      title: 'Laporan Bisnis Kelompok',
-      description: 'Menyusun laporan hasil usaha kelompok.',
-      deadline: _plusDays(5),
-    ),
-    TaskRecord(
-      id: 't4',
-      title: 'Esai Kewirausahaan',
-      description:
-          'Esai tentang peluang usaha di bidang kreatif, minimal 3 halaman.',
-      deadline: _plusDays(12),
-    ),
-    TaskRecord(
-      // <- t5 baru
-      id: 't5',
-      title: 'Laprak Produksi Multimedia',
-      description: 'Menyusun hasil praktikum produksi multimedia.',
-      deadline: _plusDays(-1),
-      status: ProgressStatus.done,
-    ),
-  ];
+      for (final r in rawScheds) {
+        final m = Map<String, dynamic>.from(r as Map);
+        final idStr = '${m['id']}';
+        final kat = (m['kategori'] ?? 'schedule').toString();
+        final judul = (m['judul'] ?? '').toString();
+        final desk = (m['deskripsi'] ?? '').toString();
+        final tgl = _parseDate(m['tanggal']?.toString());
+        final jam = _parseTime(m['jam_mulai']?.toString());
 
-  final List<FileRecord> files = [
-    FileRecord(
-      id: 'p1',
-      name: 'Sketsa karakter',
-      tag: 'Tugas',
-      isPhoto: true,
-      date: _plusDays(0),
-    ),
-    FileRecord(
-      id: 'p2',
-      name: 'Hasil render awal',
-      tag: 'Tugas',
-      isPhoto: true,
-      date: _plusDays(0),
-    ),
-    FileRecord(
-      id: 'p3',
-      name: 'Foto kehadiran praktikum',
-      tag: 'Kegiatan',
-      isPhoto: true,
-      date: _plusDays(-1),
-    ),
-    FileRecord(
-      id: 'p4',
-      name: 'Poster seminar',
-      tag: 'Kegiatan',
-      isPhoto: true,
-      date: _plusDays(-3),
-    ),
-    FileRecord(
-      id: 'p5',
-      name: 'Desain halaman Home',
-      tag: 'Tugas',
-      isPhoto: true,
-      date: _plusDays(-3),
-    ),
-    FileRecord(
-      id: 'p6',
-      name: 'Foto kunjungan industri',
-      tag: 'Kegiatan',
-      isPhoto: true,
-      date: _plusDays(-6),
-    ),
-    FileRecord(
-      id: 'p7',
-      name: 'Papan tulis rapat',
-      tag: 'Kegiatan',
-      isPhoto: true,
-      date: _plusDays(-8),
-    ),
-    FileRecord(
-      id: 'p8',
-      name: 'Wireframe website',
-      tag: 'Tugas',
-      isPhoto: true,
-      date: _plusDays(-8),
-    ),
-    FileRecord(
-      id: 'p9',
-      name: 'Prototipe aplikasi',
-      tag: 'Tugas',
-      isPhoto: true,
-      date: _plusDays(-8),
-    ),
-    FileRecord(
-      id: 'd1',
-      name: 'Laprak Animasi 3D.pdf',
-      tag: 'Tugas',
-      isPhoto: false,
-      date: _plusDays(0),
-    ),
-    FileRecord(
-      id: 'd2',
-      name: 'Catatan Seminar.docx',
-      tag: 'Kegiatan',
-      isPhoto: false,
-      date: _plusDays(-3),
-    ),
-    FileRecord(
-      id: 'd3',
-      name: 'Laporan Bisnis.pdf',
-      tag: 'Tugas',
-      isPhoto: false,
-      date: _plusDays(-5),
-    ),
-    FileRecord(
-      id: 'd4',
-      name: 'Esai Kewirausahaan.docx',
-      tag: 'Tugas',
-      isPhoto: false,
-      date: _plusDays(-8),
-    ),
-    FileRecord(
-      id: 'd5',
-      name: 'Jadwal Praktikum.pdf',
-      tag: 'Kegiatan',
-      isPhoto: false,
-      date: _plusDays(-12),
-    ),
-    FileRecord(
-      id: 'd6',
-      name: 'Proposal Proyek.pdf',
-      tag: 'Tugas',
-      isPhoto: false,
-      date: _plusDays(-20),
-    ),
-  ];
+        if (kat == 'task' || kat == 'tugas') {
+          final st = (m['status'] ?? 'todo').toString();
+          final pStatus = st == 'done'
+              ? ProgressStatus.done
+              : st == 'inProgress'
+                  ? ProgressStatus.inProgress
+                  : ProgressStatus.todo;
+          tasks.add(TaskRecord(
+            id: idStr,
+            title: judul,
+            description: desk,
+            deadline: tgl,
+            status: pStatus,
+          ));
+        } else if (kat == 'alarm') {
+          final rep = (m['repeat_mode'] ?? 'once').toString();
+          final aRep = rep == 'daily'
+              ? AlarmRepeat.daily
+              : rep == 'weekly'
+                  ? AlarmRepeat.weekly
+                  : AlarmRepeat.once;
+          alarms.add(AlarmItem(
+            id: idStr,
+            title: judul,
+            date: tgl,
+            time: jam,
+            repeat: aRep,
+          ));
+        } else if (kat == 'note') {
+          notes.add(NoteItem(id: idStr, title: judul, content: desk));
+        } else {
+          schedules.add(ScheduleItem(
+            id: idStr,
+            title: judul,
+            description: desk,
+            date: tgl,
+            time: jam,
+          ));
+        }
+      }
+
+      final rawFiles = await MipoApiService.getUserFiles(userId);
+      files.clear();
+      for (final f in rawFiles) {
+        final m = Map<String, dynamic>.from(f as Map);
+        final path = (m['file_path'] ?? '').toString();
+        files.add(FileRecord(
+          id: '${m['id']}',
+          name: (m['nama_file'] ?? '').toString(),
+          tag: (m['kategori_folder'] ?? 'Tugas').toString(),
+          isPhoto: m['is_photo'] == 1 || m['is_photo'] == true,
+          date: _parseDate(m['uploaded_at']?.toString()),
+          url: path.isNotEmpty ? '${MipoApiService.baseUrl}/$path' : null,
+        ));
+      }
+      notifyListeners();
+    } catch (_) {
+      notifyListeners();
+    }
+  }
 
   void addSchedule(ScheduleItem item) {
     schedules.add(item);
     notifyListeners();
+    _syncCreate(
+      judul: item.title,
+      deskripsi: item.description,
+      tanggal: item.date,
+      jam: item.time,
+      kategori: 'schedule',
+    );
   }
 
   void addSchedules(Iterable<ScheduleItem> items) {
-    schedules.addAll(items);
-    notifyListeners();
+    for (final item in items) {
+      addSchedule(item);
+    }
   }
 
   void addAlarm(AlarmItem item) {
     alarms.add(item);
     notifyListeners();
+    _syncCreate(
+      judul: item.title,
+      deskripsi: '',
+      tanggal: item.date,
+      jam: item.time,
+      kategori: 'alarm',
+      repeatMode: item.repeat.name,
+    );
   }
 
   void addNote(NoteItem item) {
     notes.add(item);
     notifyListeners();
+    _syncCreate(
+      judul: item.title,
+      deskripsi: item.content,
+      tanggal: DateTime.now(),
+      jam: const TimeOfDay(hour: 8, minute: 0),
+      kategori: 'note',
+    );
   }
 
   void addTask(TaskRecord t) {
     tasks.add(t);
     notifyListeners();
+    _syncCreate(
+      judul: t.title,
+      deskripsi: t.description,
+      tanggal: t.deadline,
+      jam: const TimeOfDay(hour: 23, minute: 59),
+      kategori: 'task',
+      status: t.status.name,
+    );
   }
 
   void removeTask(String id) {
     tasks.removeWhere((t) => t.id == id);
     notifyListeners();
+    _syncDelete(id);
   }
 
   void setTaskStatus(TaskRecord t, ProgressStatus s) {
     t.status = s;
     notifyListeners();
+    final uid = currentUserId;
+    final numId = int.tryParse(t.id);
+    if (uid != null && numId != null) {
+      MipoApiService.manageSchedule({
+        'action': 'update_status',
+        'user_id': uid,
+        'id': numId,
+        'status': s.name,
+      }).catchError((_) => <String, dynamic>{});
+    }
   }
 
   void completeTask(String id) {
     for (final t in tasks) {
-      if (t.id == id) t.status = ProgressStatus.done;
+      if (t.id == id) {
+        setTaskStatus(t, ProgressStatus.done);
+      }
     }
-    notifyListeners();
   }
 
-  // ---- KEGIATAN (jadwal) ----
   void removeSchedule(String id) {
     schedules.removeWhere((s) => s.id == id);
     notifyListeners();
+    _syncDelete(id);
   }
 
-  // ---- ATURAN WARNA MIPO (satu-satunya, dipakai semua halaman) ----
+  Future<void> _syncCreate({
+    required String judul,
+    required String deskripsi,
+    required DateTime tanggal,
+    required TimeOfDay jam,
+    required String kategori,
+    String status = 'todo',
+    String repeatMode = 'once',
+  }) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+    try {
+      await MipoApiService.manageSchedule({
+        'action': 'create',
+        'user_id': uid,
+        'judul': judul,
+        'deskripsi': deskripsi,
+        'tanggal': _fmtDate(tanggal),
+        'jam_mulai': _fmtTime(jam),
+        'kategori': kategori,
+        'status': status,
+        'repeat_mode': repeatMode,
+      });
+      await loadFromBackend(uid);
+    } catch (_) {}
+  }
+
+  Future<void> _syncDelete(String id) async {
+    final uid = currentUserId;
+    final numId = int.tryParse(id);
+    if (uid == null || numId == null) return;
+    try {
+      await MipoApiService.manageSchedule({
+        'action': 'delete',
+        'user_id': uid,
+        'id': numId,
+      });
+    } catch (_) {}
+  }
+
   List<TaskRecord> get pendingTasks =>
       tasks.where((t) => t.status != ProgressStatus.done).toList();
 

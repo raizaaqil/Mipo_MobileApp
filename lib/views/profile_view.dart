@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/photo_picker_sheet.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_colors.dart';
@@ -11,6 +12,12 @@ import 'setting_view.dart';
 /// Profil pengguna dan Pet. Data diambil dari akun yang sedang login.
 class ProfileView extends StatelessWidget {
   const ProfileView({super.key});
+
+  Future<void> _pickAndUploadPhoto(BuildContext context) async {
+    final res = await showPhotoPickerSheet(context);
+    if (res == null || !context.mounted) return;
+    await context.read<AuthProvider>().uploadPhoto(res.bytes, res.fileName);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +69,58 @@ class ProfileView extends StatelessWidget {
       title: context.tr('profile'),
       child: Column(
         children: [
+          SoftFadeIn(
+            child: Center(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _pickAndUploadPhoto(context),
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Container(
+                        width: 92,
+                        height: 92,
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: ClipOval(
+                          child: auth.photoUrl != null
+                              ? Image.network(
+                                  auth.photoUrl!,
+                                  width: 92,
+                                  height: 92,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Icon(
+                                    Icons.person_rounded,
+                                    size: 48,
+                                    color: AppColors.tersier,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.person_rounded,
+                                  size: 48,
+                                  color: AppColors.tersier,
+                                ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: AppColors.tersier,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           SoftFadeIn(
             child: SoftCard(
               padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),

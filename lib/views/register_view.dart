@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../widgets/photo_picker_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../core/app_colors.dart';
@@ -15,12 +17,16 @@ class RegisterData {
   final String name;
   final int age;
   final String education;
+  final Uint8List? photoBytes;
+  final String? photoName;
   const RegisterData({
     required this.email,
     required this.password,
     required this.name,
     required this.age,
     required this.education,
+    this.photoBytes,
+    this.photoName,
   });
 }
 
@@ -39,6 +45,18 @@ class _RegisterAccountViewState extends State<RegisterAccountView> {
   final _age = TextEditingController();
   final _edu = TextEditingController();
   final Map<String, String?> _errors = {};
+  Uint8List? _photoBytes;
+  String? _photoName;
+
+  Future<void> _pickPhoto() async {
+    final res = await showPhotoPickerSheet(context);
+    if (res != null && mounted) {
+      setState(() {
+        _photoBytes = res.bytes;
+        _photoName = res.fileName;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -82,6 +100,8 @@ class _RegisterAccountViewState extends State<RegisterAccountView> {
             name: _name.text.trim(),
             age: int.parse(_age.text.trim()),
             education: _edu.text.trim(),
+            photoBytes: _photoBytes,
+            photoName: _photoName,
           ),
         ),
       ),
@@ -100,6 +120,49 @@ class _RegisterAccountViewState extends State<RegisterAccountView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Column(
+                children: [
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _pickPhoto,
+                      child: Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          CircleAvatar(
+                            radius: 38,
+                            backgroundColor: AppColors.surface,
+                            backgroundImage:
+                                _photoBytes != null ? MemoryImage(_photoBytes!) : null,
+                            child: _photoBytes == null
+                                ? Icon(Icons.person_rounded, size: 40, color: AppColors.tersier)
+                                : null,
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: AppColors.tersier,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.camera_alt_rounded, size: 15, color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _pickPhoto,
+                    child: Text(
+                      _photoBytes == null ? 'Pick / Take Photo' : 'Ganti Foto',
+                      style: authText(12, weight: FontWeight.w700, color: AppColors.tersier),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
             field(AuthTextField(
               label: context.tr('email'),
               controller: _email,
@@ -197,6 +260,8 @@ class _RegisterPetViewState extends State<RegisterPetView> {
           age: d.age,
           education: d.education,
           petName: _petName.text,
+          photoBytes: d.photoBytes,
+          photoName: d.photoName,
         );
     if (!mounted) return;
 

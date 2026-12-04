@@ -1,15 +1,33 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class MipoApiService {
-  static const String baseUrl = 'http://localhost/mipo_backend';
+  // Gunakan 10.0.2.2 untuk Android Emulator, atau localhost untuk Web/Windows/Desktop.
+  // Jika pakai HP fisik, ganti dengan IP Wi-Fi laptop kamu (mis. http://192.168.1.10/mipo_backend).
+  static String get baseUrl {
+    if (!kIsWeb && Platform.isAndroid) {
+      return 'http://10.0.2.2/mipo_backend';
+    }
+    return 'http://localhost/mipo_backend';
+  }
+
+  static Future<Map<String, dynamic>> authPost(Map<String, dynamic> payload) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api_auth.php'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
 
   static Future<Map<String, dynamic>> getSchedulesAndPet(int userId) async {
     final response = await http.get(
       Uri.parse('$baseUrl/api_schedules.php?user_id=$userId'),
     );
-    return jsonDecode(response.body);
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   static Future<Map<String, dynamic>> manageSchedule(Map<String, dynamic> payload) async {
@@ -18,15 +36,15 @@ class MipoApiService {
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(payload),
     );
-    return jsonDecode(response.body);
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   static Future<List<dynamic>> getUserFiles(int userId) async {
     final response = await http.get(
       Uri.parse('$baseUrl/api_files.php?user_id=$userId'),
     );
-    final data = jsonDecode(response.body);
-    return data['files'] ?? [];
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return (data['files'] as List<dynamic>?) ?? [];
   }
 
   static Future<Map<String, dynamic>> uploadFile({
@@ -34,17 +52,19 @@ class MipoApiService {
     required File file,
     required String kategoriFolder,
     required String deskripsiKonten,
+    bool isPhoto = false,
   }) async {
     var request = http.MultipartRequest('POST', Uri.parse('$baseUrl/api_files.php'));
     request.fields['action'] = 'upload';
     request.fields['user_id'] = userId.toString();
     request.fields['kategori_folder'] = kategoriFolder;
     request.fields['deskripsi_konten'] = deskripsiKonten;
+    request.fields['is_photo'] = isPhoto ? '1' : '0';
     request.files.add(await http.MultipartFile.fromPath('file', file.path));
 
     var streamedResponse = await request.send();
     var response = await http.Response.fromStream(streamedResponse);
-    return jsonDecode(response.body);
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   static Future<Map<String, dynamic>> askSmartAi({
@@ -62,10 +82,7 @@ class MipoApiService {
         'history': history,
       }),
     );
-    print('Status: ${response.statusCode}');
-    print('Body: ${response.body}');
-
-    return jsonDecode(response.body);
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   static Future<Map<String, dynamic>> approveAiSchedules({
@@ -81,6 +98,22 @@ class MipoApiService {
         'schedules': schedules,
       }),
     );
-    return jsonDecode(response.body);
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
+
+  static Future<Map<String, dynamic>> uploadProfilePhoto({
+    required int userId,
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    var request = http.MultipartRequest('POST', Uri.parse('$baseUrl/api_auth.php'));
+    request.fields['action'] = 'upload_photo';
+    request.fields['user_id'] = userId.toString();
+    request.files.add(http.MultipartFile.fromBytes('photo', bytes, filename: fileName));
+
+    var streamedResponse = await request.send();
+    var response = await http.Response.fromStream(streamedResponse);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
 }

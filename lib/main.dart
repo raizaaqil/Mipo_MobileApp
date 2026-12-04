@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/app_palette.dart';
 import 'core/app_strings.dart';
 import 'core/app_theme.dart';
-import 'core/supabase_config.dart';
 import 'providers/auth_provider.dart';
 import 'providers/settings_provider.dart';
 import 'views/home_views.dart';
@@ -19,12 +17,7 @@ Future<void> main() async {
   final settings = SettingsProvider();
   await settings.load();
 
-  if (SupabaseConfig.isConfigured) {
-    await Supabase.initialize(
-      url: SupabaseConfig.url,
-      anonKey: SupabaseConfig.anonKey,
-    );
-  }
+  // Backend menggunakan XAMPP PHP + MySQL (db_mipo)
 
   runApp(MipoApp(settings: settings));
 }
@@ -35,14 +28,7 @@ class MipoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!SupabaseConfig.isConfigured) {
-      return MaterialApp(
-        title: 'MiPo App',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.build(Brightness.light),
-        home: const SetupRequiredView(),
-      );
-    }
+
 
     return MultiProvider(
       providers: [

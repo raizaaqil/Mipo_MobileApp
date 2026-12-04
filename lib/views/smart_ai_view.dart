@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_colors.dart';
 import '../widgets/tap_scale.dart';
+import '../data/mipo_store.dart';
 import '../services/mipo_api_service.dart';
 
 // ===========================================================
@@ -505,6 +506,7 @@ class _SmartAiViewState extends State<SmartAiView> {
         userId: widget.userId,
         schedules: schedulesToSave,
       );
+      await MipoStore.instance.loadFromBackend(widget.userId);
     }
 
     if (!mounted) return;

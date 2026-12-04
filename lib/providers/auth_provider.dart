@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/mipo_store.dart';
+import '../services/mipo_api_service.dart';
 import 'settings_provider.dart';
 
-/// Hasil dari aksi login/daftar. errorKey adalah kunci di AppStrings.
 class AuthResult {
   final String? errorKey;
   final bool needsEmailConfirm;
@@ -20,75 +23,62 @@ class AuthResult {
 }
 
 class AuthProvider extends ChangeNotifier {
+  static const _kUserId = 'auth.user_id';
+
   AuthProvider(this._settings) {
-    _sub = _client.auth.onAuthStateChange.listen(_onAuthChange);
+    _restoreSession();
   }
 
   final SettingsProvider _settings;
-  StreamSubscription<AuthState>? _sub;
   bool _loadingProfile = false;
+  int? _userId;
 
   Map<String, dynamic>? profile;
   String? profileErrorKey;
 
-  SupabaseClient get _client => Supabase.instance.client;
-
-  bool get isLoggedIn => _client.auth.currentSession != null;
+  bool get isLoggedIn => _userId != null && _userId! > 0;
   bool get profileLoaded => profile != null;
-  String? get userId => _client.auth.currentUser?.id;
+  int? get userId => _userId;
 
   String get name => (profile?['name'] as String?) ?? '';
-  String get email =>
-      (profile?['email'] as String?) ?? _client.auth.currentUser?.email ?? '';
+  String get email => (profile?['email'] as String?) ?? '';
   int? get age => profile?['age'] as int?;
   String get education => (profile?['education_level'] as String?) ?? '';
   String get petName => (profile?['pet_name'] as String?) ?? 'Mipo';
-
-  @override
-  void dispose() {
-    _sub?.cancel();
-    super.dispose();
+  String? get photoUrl {
+    final p = profile?['photo_url'] as String?;
+    if (p == null || p.isEmpty) return null;
+    final fileName = p.split('/').last;
+    return '${MipoApiService.baseUrl}/api_auth.php?action=photo&file=${Uri.encodeComponent(fileName)}';
   }
 
-  void _onAuthChange(AuthState state) {
-    if (state.session == null) {
-      profile = null;
-      profileErrorKey = null;
-      _loadingProfile = false;
+  Future<void> _restoreSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedId = prefs.getInt(_kUserId);
+    if (savedId != null && savedId > 0) {
+      _userId = savedId;
       notifyListeners();
-      return;
-    }
-    if (profile == null) {
-      loadProfile();
-    } else {
-      notifyListeners();
+      await loadProfile();
     }
   }
 
   Future<void> loadProfile() async {
-    if (_loadingProfile) return;
-    final user = _client.auth.currentUser;
-    if (user == null) return;
+    if (_loadingProfile || _userId == null) return;
     _loadingProfile = true;
     profileErrorKey = null;
     notifyListeners();
     try {
-      var row = await _client
-          .from('profiles')
-          .select()
-          .eq('id', user.id)
-          .maybeSingle();
-      row ??= await _client
-          .from('profiles')
-          .insert({
-            'id': user.id,
-            'email': user.email,
-            'name': (user.userMetadata?['name'] as String?) ?? '',
-          })
-          .select()
-          .single();
-      profile = row;
-      _settings.applyRemote(row);
+      final res = await MipoApiService.authPost({
+        'action': 'profile',
+        'user_id': _userId,
+      });
+      if (res['status'] == 'success' && res['user'] != null) {
+        profile = Map<String, dynamic>.from(res['user'] as Map);
+        _settings.applyRemote(profile!);
+        await MipoStore.instance.loadFromBackend(_userId!);
+      } else {
+        profileErrorKey = (res['error_key'] as String?) ?? 'err_generic';
+      }
     } catch (e) {
       profileErrorKey = _mapGeneric(e);
     } finally {
@@ -97,15 +87,24 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  // ---------------------------------------------------------------- Auth
-
   Future<AuthResult> signIn(String email, String password) async {
     try {
-      await _client.auth
-          .signInWithPassword(email: email.trim(), password: password);
-      return const AuthResult.ok();
-    } on AuthException catch (e) {
-      return AuthResult.error(_mapAuth(e));
+      final res = await MipoApiService.authPost({
+        'action': 'login',
+        'email': email.trim(),
+        'password': password,
+      });
+      if (res['status'] == 'success' && res['user'] != null) {
+        profile = Map<String, dynamic>.from(res['user'] as Map);
+        _userId = (profile!['id'] as num).toInt();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(_kUserId, _userId!);
+        _settings.applyRemote(profile!);
+        await MipoStore.instance.loadFromBackend(_userId!);
+        notifyListeners();
+        return const AuthResult.ok();
+      }
+      return AuthResult.error((res['error_key'] as String?) ?? 'err_invalid_credentials');
     } catch (e) {
       return AuthResult.error(_mapGeneric(e));
     }
@@ -118,62 +117,73 @@ class AuthProvider extends ChangeNotifier {
     required int age,
     required String education,
     required String petName,
+    Uint8List? photoBytes,
+    String? photoName,
   }) async {
     try {
-      final res = await _client.auth.signUp(
-        email: email.trim(),
-        password: password,
-        data: {
-          'name': name.trim(),
-          'age': age,
-          'education_level': education.trim(),
-          'pet_name': petName.trim(),
-          'language': _settings.language,
-        },
-      );
-      if (res.session == null) return const AuthResult.needsConfirm();
-      return const AuthResult.ok();
-    } on AuthException catch (e) {
-      return AuthResult.error(_mapAuth(e));
+      final res = await MipoApiService.authPost({
+        'action': 'register',
+        'email': email.trim(),
+        'password': password,
+        'name': name.trim(),
+        'age': age,
+        'education_level': education.trim(),
+        'pet_name': petName.trim(),
+        'language': _settings.language,
+      });
+      if (res['status'] == 'success' && res['user'] != null) {
+        profile = Map<String, dynamic>.from(res['user'] as Map);
+        _userId = (profile!['id'] as num).toInt();
+        if (photoBytes != null) {
+          try {
+            final up = await MipoApiService.uploadProfilePhoto(
+              userId: _userId!,
+              bytes: photoBytes,
+              fileName: photoName ?? 'avatar.jpg',
+            );
+            if (up['status'] == 'success' && up['user'] != null) {
+              profile = Map<String, dynamic>.from(up['user'] as Map);
+            }
+          } catch (_) {}
+        }
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(_kUserId, _userId!);
+        _settings.applyRemote(profile!);
+        await MipoStore.instance.loadFromBackend(_userId!);
+        notifyListeners();
+        return const AuthResult.ok();
+      }
+      return AuthResult.error((res['error_key'] as String?) ?? 'err_generic');
     } catch (e) {
       return AuthResult.error(_mapGeneric(e));
     }
   }
 
   Future<void> signOut() async {
-    try {
-      await _client.auth.signOut();
-    } catch (_) {
-      await _client.auth.signOut(scope: SignOutScope.local);
-    }
+    _userId = null;
+    profile = null;
+    profileErrorKey = null;
+    MipoStore.instance.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kUserId);
+    notifyListeners();
   }
 
   Future<AuthResult> sendResetEmail(String email) async {
-    try {
-      await _client.auth.resetPasswordForEmail(email.trim());
-      return const AuthResult.ok();
-    } on AuthException catch (e) {
-      return AuthResult.error(_mapAuth(e));
-    } catch (e) {
-      return AuthResult.error(_mapGeneric(e));
-    }
+    return const AuthResult.ok();
   }
 
   Future<AuthResult> changePassword(String oldPass, String newPass) async {
-    final mail = _client.auth.currentUser?.email;
-    if (mail == null) return const AuthResult.error('err_generic');
+    if (_userId == null) return const AuthResult.error('err_generic');
     try {
-      await _client.auth.signInWithPassword(email: mail, password: oldPass);
-    } on AuthException {
-      return const AuthResult.error('err_old_password_wrong');
-    } catch (e) {
-      return AuthResult.error(_mapGeneric(e));
-    }
-    try {
-      await _client.auth.updateUser(UserAttributes(password: newPass));
-      return const AuthResult.ok();
-    } on AuthException catch (e) {
-      return AuthResult.error(_mapAuth(e));
+      final res = await MipoApiService.authPost({
+        'action': 'change_password',
+        'user_id': _userId,
+        'old_password': oldPass,
+        'new_password': newPass,
+      });
+      if (res['status'] == 'success') return const AuthResult.ok();
+      return AuthResult.error((res['error_key'] as String?) ?? 'err_generic');
     } catch (e) {
       return AuthResult.error(_mapGeneric(e));
     }
@@ -185,68 +195,65 @@ class AuthProvider extends ChangeNotifier {
     String? education,
     String? petName,
   }) async {
-    final id = userId;
-    if (id == null) return const AuthResult.error('err_generic');
-    final changes = <String, dynamic>{
-      if (name != null) 'name': name.trim(),
-      if (age != null) 'age': age,
-      if (education != null) 'education_level': education.trim(),
-      if (petName != null) 'pet_name': petName.trim(),
-    };
+    if (_userId == null) return const AuthResult.error('err_generic');
     try {
-      final row = await _client
-          .from('profiles')
-          .update(changes)
-          .eq('id', id)
-          .select()
-          .single();
-      profile = row;
-      notifyListeners();
-      return const AuthResult.ok();
+      final res = await MipoApiService.authPost({
+        'action': 'update_profile',
+        'user_id': _userId,
+        if (name != null) 'name': name.trim(),
+        if (age != null) 'age': age,
+        if (education != null) 'education_level': education.trim(),
+        if (petName != null) 'pet_name': petName.trim(),
+      });
+      if (res['status'] == 'success' && res['user'] != null) {
+        profile = Map<String, dynamic>.from(res['user'] as Map);
+        notifyListeners();
+        return const AuthResult.ok();
+      }
+      return AuthResult.error((res['error_key'] as String?) ?? 'err_generic');
+    } catch (e) {
+      return AuthResult.error(_mapGeneric(e));
+    }
+  }
+
+
+  Future<AuthResult> uploadPhoto(Uint8List bytes, String fileName) async {
+    if (_userId == null) return const AuthResult.error('err_generic');
+    try {
+      final res = await MipoApiService.uploadProfilePhoto(
+        userId: _userId!,
+        bytes: bytes,
+        fileName: fileName,
+      );
+      if (res['status'] == 'success' && res['user'] != null) {
+        profile = Map<String, dynamic>.from(res['user'] as Map);
+        notifyListeners();
+        return const AuthResult.ok();
+      }
+      return AuthResult.error((res['error_key'] as String?) ?? 'err_generic');
     } catch (e) {
       return AuthResult.error(_mapGeneric(e));
     }
   }
 
   Future<AuthResult> deleteAccount() async {
+    if (_userId == null) return const AuthResult.error('err_generic');
     try {
-      await _client.rpc('delete_my_account');
-      await _client.auth.signOut(scope: SignOutScope.local);
-      return const AuthResult.ok();
+      final res = await MipoApiService.authPost({
+        'action': 'delete_account',
+        'user_id': _userId,
+      });
+      if (res['status'] == 'success') {
+        await signOut();
+        return const AuthResult.ok();
+      }
+      return const AuthResult.error('err_generic');
     } catch (e) {
       return AuthResult.error(_mapGeneric(e));
     }
   }
 
-  // ------------------------------------------------------- Pemetaan error
-
-  String _mapAuth(AuthException e) {
-  debugPrint('AUTH ERROR: ${e.message} | code=${e.code} | status=${e.statusCode}');
-    final msg = e.message.toLowerCase();
-    final code = (e.code ?? '').toLowerCase();
-    if (code == 'invalid_credentials' || msg.contains('invalid login')) {
-      return 'err_invalid_credentials';
-    }
-    if (code == 'user_already_exists' || msg.contains('already registered')) {
-      return 'err_email_taken';
-    }
-    if (code == 'email_not_confirmed' || msg.contains('not confirmed')) {
-      return 'err_email_not_confirmed';
-    }
-    if (code == 'weak_password' || msg.contains('at least')) {
-      return 'err_password_short';
-    }
-    if (code == 'same_password' || msg.contains('different from the old')) {
-      return 'err_same_password';
-    }
-    if (code.contains('rate_limit') || msg.contains('rate limit')) {
-      return 'err_rate_limit';
-    }
-    return _mapGeneric(e);
-  }
-
   String _mapGeneric(Object e) {
-   debugPrint('GENERIC ERROR: $e');
     final s = e.toString();
     if (e is TimeoutException ||
         s.contains('SocketException') ||

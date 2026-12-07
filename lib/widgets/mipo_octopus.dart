@@ -177,7 +177,7 @@ class _OctopusPainter extends CustomPainter {
         width: w * 0.55 * shadowScale,
         height: h * 0.04,
       ),
-      Paint()..color = _blueDark.withOpacity(0.14),
+      Paint()..color = _blueDark.withValues(alpha: 0.14),
     );
 
     // ---------------------------------------------------- Tentakel
@@ -224,7 +224,7 @@ class _OctopusPainter extends CustomPainter {
     );
 
     // Bintik-bintik di kepala.
-    final spot = Paint()..color = Colors.white.withOpacity(0.18);
+    final spot = Paint()..color = Colors.white.withValues(alpha: 0.18);
     canvas.drawCircle(Offset(headCx + w * 0.12, headCy - h * 0.17), w * 0.035, spot);
     canvas.drawCircle(Offset(headCx + w * 0.2, headCy - h * 0.1), w * 0.022, spot);
     canvas.drawCircle(Offset(headCx + w * 0.04, headCy - h * 0.22), w * 0.018, spot);
@@ -235,7 +235,7 @@ class _OctopusPainter extends CustomPainter {
     canvas.rotate(-0.55);
     canvas.drawOval(
       Rect.fromCenter(center: Offset.zero, width: w * 0.13, height: w * 0.06),
-      Paint()..color = Colors.white.withOpacity(0.5),
+      Paint()..color = Colors.white.withValues(alpha: 0.5),
     );
     canvas.restore();
 
@@ -339,14 +339,14 @@ class _OctopusPainter extends CustomPainter {
     canvas.drawPath(
       shine,
       Paint()
-        ..color = Colors.white.withOpacity(0.2)
+        ..color = Colors.white.withValues(alpha: 0.2)
         ..style = PaintingStyle.stroke
         ..strokeWidth = w * 0.012
         ..strokeCap = StrokeCap.round,
     );
 
     // Bulatan penghisap kecil.
-    final cup = Paint()..color = _blueLight.withOpacity(0.7);
+    final cup = Paint()..color = _blueLight.withValues(alpha: 0.7);
     for (var k = 7; k <= n - 4; k += 3) {
       final s = k / n;
       canvas.drawCircle(pts[k], widthAt(s) * 0.17, cup);
@@ -374,7 +374,7 @@ class _OctopusPainter extends CustomPainter {
     // Saat senang, ekspresi dibuat lebih lebar (seperti baru diketuk).
     final lively = isHappyMood ? math.max(pulse, 0.55) : pulse;
     final cheek = Paint()
-      ..color = _cheek.withOpacity(sad ? 0.22 : 0.55 + lively * 0.25);
+      ..color = _cheek.withValues(alpha: sad ? 0.22 : 0.55 + lively * 0.25);
     for (final sx in [-1.0, 1.0]) {
       canvas.drawOval(
         Rect.fromCenter(
@@ -388,7 +388,7 @@ class _OctopusPainter extends CustomPainter {
 
     // Alis terangkat (ramah). Naik lebih tinggi saat senang.
     final brow = Paint()
-      ..color = _ink.withOpacity(0.55)
+      ..color = _ink.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.014
       ..strokeCap = StrokeCap.round;
@@ -455,7 +455,7 @@ class _OctopusPainter extends CustomPainter {
         canvas.drawCircle(
           pupilC + Offset(w * 0.012, w * 0.014 * open),
           w * 0.007,
-          Paint()..color = Colors.white.withOpacity(0.85),
+          Paint()..color = Colors.white.withValues(alpha: 0.85),
         );
       }
     }
@@ -523,12 +523,12 @@ class _OctopusPainter extends CustomPainter {
         ..close();
       canvas.drawPath(
         drop,
-        Paint()..color = const Color(0xFFDDF0FF).withOpacity(0.95 * a),
+        Paint()..color = const Color(0xFFDDF0FF).withValues(alpha: 0.95 * a),
       );
       canvas.drawPath(
         drop,
         Paint()
-          ..color = _blueDark.withOpacity(0.5 * a)
+          ..color = _blueDark.withValues(alpha: 0.5 * a)
           ..style = PaintingStyle.stroke
           ..strokeWidth = w * 0.006,
       );

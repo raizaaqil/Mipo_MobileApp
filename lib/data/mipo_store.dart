@@ -52,6 +52,7 @@ class AlarmItem {
   final DateTime date;
   final TimeOfDay time;
   final AlarmRepeat repeat;
+  final String ringtone;
 
   AlarmItem({
     String? id,
@@ -59,6 +60,7 @@ class AlarmItem {
     required this.date,
     required this.time,
     this.repeat = AlarmRepeat.once,
+    this.ringtone = 'alarm_lembut',
   }) : id = id ?? 'a${_idSeq++}';
 
   bool occursOn(DateTime day) {

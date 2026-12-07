@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:audioplayers/audioplayers.dart';
+import '../providers/settings_provider.dart';
+import '../services/alarm_notification_service.dart';
 import '../core/app_strings.dart';
 
 import '../core/app_colors.dart';
@@ -910,7 +914,15 @@ class _CalendarViewState extends State<CalendarView> {
       message = AppStrings.t('cal_added_sched');
     } else if (result is AlarmItem) {
       _store.addAlarm(result);
+      final settings = context.read<SettingsProvider>();
+      if (settings.notifications) {
+        await AlarmNotificationService.scheduleAlarm(
+          result,
+          result.ringtone,
+        );
+      }
       message = AppStrings.t('cal_added_alarm');
+    
     } else if (result is NoteItem) {
       _store.addNote(result);
       message = AppStrings.t('cal_added_note');
@@ -1204,7 +1216,9 @@ class _AddSheet extends StatefulWidget {
 class _AddSheetState extends State<_AddSheet> {
   final _titleCtrl = TextEditingController();
   final _bodyCtrl = TextEditingController();
+  final _player = AudioPlayer();
   late DateTime _date;
+  late String _ringtone;
   TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
   AlarmRepeat _repeat = AlarmRepeat.once;
 
@@ -1213,14 +1227,22 @@ class _AddSheetState extends State<_AddSheet> {
     super.initState();
     final d = widget.initialDate;
     _date = DateTime(d.year, d.month, d.day);
+    _ringtone = context.read<SettingsProvider>().alarmRingtone;
     _titleCtrl.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
+    _player.dispose();
     _titleCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _selectRingtone(String id) async {
+    setState(() => _ringtone = id);
+    await _player.stop();
+    await _player.play(AssetSource('sounds/$id.mp3'));
   }
 
   bool get _canSave => _titleCtrl.text.trim().isNotEmpty;
@@ -1274,9 +1296,11 @@ class _AddSheetState extends State<_AddSheet> {
           date: _date,
           time: _time,
           repeat: _repeat,
+          ringtone: _ringtone,
         ),
       _Section.notes => NoteItem(title: title, content: body),
     };
+    _player.stop();
     Navigator.pop(context, result);
   }
 
@@ -1461,6 +1485,45 @@ class _AddSheetState extends State<_AddSheet> {
                       _repeatChip(AppStrings.t('cal_daily'), AlarmRepeat.daily),
                       const SizedBox(width: 8),
                       _repeatChip(AppStrings.t('cal_weekly'), AlarmRepeat.weekly),
+                    ],
+                  ),
+                  _label('Nada Dering'),
+                  Row(
+                    children: [
+                      for (var i = 0; i < AlarmNotificationService.ringtones.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: TapScale(
+                            pressedScale: 0.94,
+                            onTap: () => _selectRingtone(
+                              AlarmNotificationService.ringtones[i].id,
+                            ),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: _ringtone == AlarmNotificationService.ringtones[i].id
+                                    ? AppColors.tersier
+                                    : _fieldBg,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                AlarmNotificationService.ringtones[i].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _text(
+                                  11.5,
+                                  weight: FontWeight.w600,
+                                  color: _ringtone == AlarmNotificationService.ringtones[i].id
+                                      ? AppColors.onAccent
+                                      : AppColors.textDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],

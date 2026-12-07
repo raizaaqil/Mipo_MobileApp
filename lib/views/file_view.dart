@@ -38,11 +38,6 @@ class FileEntry {
 
 DateTime _dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
-DateTime _inDays(int n) {
-  final now = DateTime.now();
-  return DateTime(now.year, now.month, now.day + n);
-}
-
 // ============================================================================
 // GAYA BERSAMA (satu font: Huninn, dibedakan lewat ketebalan saja)
 // ============================================================================

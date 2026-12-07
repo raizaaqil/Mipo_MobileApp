@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'services/alarm_notification_service.dart';
 
 import 'core/app_palette.dart';
 import 'core/app_strings.dart';
@@ -16,16 +17,19 @@ Future<void> main() async {
 
   final settings = SettingsProvider();
   await settings.load();
+  await AlarmNotificationService.init();
 
   // Backend menggunakan XAMPP PHP + MySQL (db_mipo)
 
   runApp(MipoApp(settings: settings));
 }
 
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
 class MipoApp extends StatelessWidget {
   final SettingsProvider settings;
   const MipoApp({super.key, required this.settings});
-
+ 
   @override
   Widget build(BuildContext context) {
 
@@ -42,6 +46,7 @@ class MipoApp extends StatelessWidget {
       child: ListenableBuilder(
         listenable: settings,
         builder: (context, _) => MaterialApp(
+          navigatorKey: rootNavigatorKey,
           title: 'MiPo App',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,

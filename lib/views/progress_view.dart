@@ -446,8 +446,10 @@ Widget build(BuildContext context) {
       borderRadius: BorderRadius.only(
         bottomLeft: Radius.circular(24),
         bottomRight: Radius.circular(24),
-        topLeft: Radius.circular(idx == 0 ? 0 : 24),
-        topRight: Radius.circular(idx == ProgressStatus.values.length - 1 ? 0 : 24),
+        topLeft: idx == 0 ? const Radius.circular(0) : const Radius.circular(24),
+        topRight: idx == ProgressStatus.values.length - 1
+            ? const Radius.circular(0)
+            : const Radius.circular(24),
       ),
       boxShadow: _blueShadow(blur: 20, dy: 4, alpha: 0.35),
     ),

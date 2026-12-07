@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import '../core/app_strings.dart';
 import '../core/validators.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/alarm_notification_service.dart';
 import '../widgets/mipo_ui.dart' show LanguageSwitch;
 import '../widgets/soft_ui.dart';
 import '../widgets/tap_scale.dart';
@@ -218,6 +220,20 @@ class _NotificationDialog extends StatefulWidget {
 
 class _NotificationDialogState extends State<_NotificationDialog> {
   late bool _on = context.read<SettingsProvider>().notifications;
+  late String _ringtone = context.read<SettingsProvider>().alarmRingtone;
+  final AudioPlayer _player = AudioPlayer();
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _previewRingtone(String id) async {
+    setState(() => _ringtone = id);
+    await _player.stop();
+    await _player.play(AssetSource('sounds/$id.mp3'));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +241,7 @@ class _NotificationDialogState extends State<_NotificationDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SoftDialogTitle(context.tr('notification')),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         _SwitchRow(
           icon: _on
               ? Icons.notifications_active_outlined
@@ -234,12 +250,54 @@ class _NotificationDialogState extends State<_NotificationDialog> {
           value: _on,
           onChanged: (v) => setState(() => _on = v),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
+        if (_on) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Nada Dering Alarm',
+              style: softText(12.5, weight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final r in AlarmNotificationService.ringtones)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: SoftBar(
+                onTap: () => _previewRingtone(r.id),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      _ringtone == r.id
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: AppColors.tersier,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(r.label, style: softText(13, weight: FontWeight.w600)),
+                    ),
+                    const Icon(Icons.volume_up_rounded, size: 18),
+                  ],
+                ),
+              ),
+            ),
+          TextButton.icon(
+            onPressed: () => AlarmNotificationService.showTestNotification(_ringtone),
+            icon: const Icon(Icons.notifications_active_rounded, size: 18),
+            label: const Text('Tes Notifikasi Alarm'),
+          ),
+        ],
+        const SizedBox(height: 14),
         _Actions(onSave: () async {
           final settings = context.read<SettingsProvider>();
           final navigator = Navigator.of(context);
           final message = context.trNow('settings_saved');
+          await _player.stop();
           await settings.setNotifications(_on);
+          await settings.setAlarmRingtone(_ringtone);
           navigator.pop();
           if (navigator.mounted) showSoftSnack(navigator.context, message);
         }),

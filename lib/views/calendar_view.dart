@@ -482,8 +482,8 @@ class _CalendarViewState extends State<CalendarView> {
   // --------------------------------------------------------------------------
   // POPUP MELAYANG (isi satu tanggal / detail notes)
   // --------------------------------------------------------------------------
-  Future<void> _showFloating(Widget child) {
-    return showGeneralDialog(
+  Future<T?> _showFloating<T>(Widget child) {
+    return showGeneralDialog<T>(
       context: context,
       barrierDismissible: true,
       barrierLabel: AppStrings.t('close'),
@@ -512,17 +512,57 @@ class _CalendarViewState extends State<CalendarView> {
   }
 
   void _showDayPopup(DateTime day) {
+    final isId = AppStrings.lang == 'id';
     _showFloating(
       _DayPopup(
         day: day,
         schedules: _schedulesOn(day),
         alarms: _alarmsOn(day),
+        onDeleteSchedule: (s) => _confirmDelete(
+          question: isId ? 'Hapus jadwal ini?' : 'Delete this schedule?',
+          message: isId
+              ? '"${s.title}" akan dihapus secara permanen.'
+              : '"${s.title}" will be permanently deleted.',
+          toastText: isId ? 'Jadwal dihapus' : 'Schedule deleted',
+          onDelete: () async {
+            _store.removeSchedule(s.id);
+            if (mounted) Navigator.of(context).pop();
+          },
+        ),
+        onDeleteAlarm: (a) => _confirmDelete(
+          question: isId ? 'Hapus alarm ini?' : 'Delete this alarm?',
+          message: isId
+              ? '"${a.title}" akan dihapus dan dibatalkan.'
+              : '"${a.title}" will be deleted and cancelled.',
+          toastText: isId ? 'Alarm dihapus' : 'Alarm deleted',
+          onDelete: () async {
+            _store.removeAlarm(a.id);
+            await AlarmNotificationService.cancelAlarm(a.id);
+            if (mounted) Navigator.of(context).pop();
+          },
+        ),
       ),
     );
   }
 
   void _showNoteDetail(NoteItem note) {
-    _showFloating(_NoteDetail(note: note));
+    final isId = AppStrings.lang == 'id';
+    _showFloating(
+      _NoteDetail(
+        note: note,
+        onDelete: () => _confirmDelete(
+          question: isId ? 'Hapus catatan ini?' : 'Delete this note?',
+          message: isId
+              ? '"${note.title}" akan dihapus secara permanen.'
+              : '"${note.title}" will be permanently deleted.',
+          toastText: isId ? 'Catatan dihapus' : 'Note deleted',
+          onDelete: () async {
+            _store.removeNote(note.id);
+            if (mounted) Navigator.of(context).pop();
+          },
+        ),
+      ),
+    );
   }
 
   // --------------------------------------------------------------------------
@@ -723,6 +763,21 @@ class _CalendarViewState extends State<CalendarView> {
   // --------------------------------------------------------------------------
 
   /// Bar kegiatan: garis urgensi di kiri, lalu nama, hari/tanggal, keterangan.
+  Future<void> _confirmDelete({
+    required String question,
+    required String message,
+    required String toastText,
+    required Future<void> Function() onDelete,
+  }) async {
+    final ok = await _showFloating<bool>(
+      _ConfirmDelete(question: question, message: message),
+    );
+    if (ok == true) {
+      await onDelete();
+      if (mounted) _toast(toastText);
+    }
+  }
+  
   Widget _scheduleBar(ScheduleItem s, VoidCallback onTap) {
     final color = _urgencyColor(_urgencyOf(s.date));
     return Padding(
@@ -997,16 +1052,129 @@ class _CloseButton extends StatelessWidget {
   }
 }
 
+class _TrashButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _TrashButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return TapScale(
+      pressedScale: 0.85,
+      onTap: onTap,
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: AppColors.urgencyPanic.withValues(alpha: 0.12),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          Icons.delete_outline_rounded,
+          size: 17,
+          color: AppColors.urgencyPanic,
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmDelete extends StatelessWidget {
+  final String question;
+  final String message;
+
+  const _ConfirmDelete({required this.question, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return _FloatingCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppColors.urgencyPanic.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.delete_outline_rounded,
+              size: 28,
+              color: AppColors.urgencyPanic,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(question, style: _text(16, weight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: _text(12.5, color: AppColors.textDark.withValues(alpha: 0.7)),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: TapScale(
+                  pressedScale: 0.95,
+                  onTap: () => Navigator.of(context).pop(false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _softBorder, width: 1.4),
+                    ),
+                    child: Text(
+                      AppStrings.t('cancel_btn'),
+                      style: _text(14, weight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TapScale(
+                  pressedScale: 0.95,
+                  onTap: () => Navigator.of(context).pop(true),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.urgencyPanic,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      AppStrings.t('discard'),
+                      style: _text(14, weight: FontWeight.w700, color: AppColors.onAccent),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Isi satu tanggal: kegiatan + alarm. Kalau kosong: pesan tidak ada kegiatan.
 class _DayPopup extends StatelessWidget {
   final DateTime day;
   final List<ScheduleItem> schedules;
   final List<AlarmItem> alarms;
+  final Future<void> Function(ScheduleItem) onDeleteSchedule;
+  final Future<void> Function(AlarmItem) onDeleteAlarm;
 
   const _DayPopup({
     required this.day,
     required this.schedules,
     required this.alarms,
+    required this.onDeleteSchedule,
+    required this.onDeleteAlarm,
   });
 
   @override
@@ -1113,6 +1281,8 @@ class _DayPopup extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            _TrashButton(onTap: () => onDeleteSchedule(s)),
                           ],
                         ),
                       ),
@@ -1140,6 +1310,8 @@ class _DayPopup extends StatelessWidget {
                               _fmtTime(a.time),
                               style: _text(13, weight: FontWeight.w700),
                             ),
+                            const SizedBox(width: 8),
+                            _TrashButton(onTap: () => onDeleteAlarm(a)),
                           ],
                         ),
                       ),
@@ -1156,8 +1328,9 @@ class _DayPopup extends StatelessWidget {
 /// Isi lengkap sebuah notes.
 class _NoteDetail extends StatelessWidget {
   final NoteItem note;
+  final Future<void> Function() onDelete;
 
-  const _NoteDetail({required this.note});
+  const _NoteDetail({required this.note, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -1171,6 +1344,8 @@ class _NoteDetail extends StatelessWidget {
               Expanded(
                 child: Text(note.title, style: _text(15, weight: FontWeight.w700)),
               ),
+              _TrashButton(onTap: () => onDelete()),
+              const SizedBox(width: 8),
               const _CloseButton(),
             ],
           ),
@@ -1487,7 +1662,7 @@ class _AddSheetState extends State<_AddSheet> {
                       _repeatChip(AppStrings.t('cal_weekly'), AlarmRepeat.weekly),
                     ],
                   ),
-                  _label('Nada Dering'),
+                  _label(AppStrings.lang == 'id' ? 'Nada Dering' : 'Ringtone'),
                   Row(
                     children: [
                       for (var i = 0; i < AlarmNotificationService.ringtones.length; i++) ...[

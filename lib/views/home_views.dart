@@ -397,12 +397,14 @@ class _HomeViewState extends State<HomeView> {
     return Container(
       width: double.infinity,
       height: height + 32, // Tambah 32px agar wallpaper masuk ke belakang lengkungan kalender
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         image: DecorationImage(
           image: AssetImage(
-            'assets/images/bg_home.png',
-          ), // <-- Ganti sesuai nama file PNG kamu
-          fit: BoxFit.cover, // Mengisi penuh area atas tanpa gepeng
+            AppColors.dark
+                ? 'assets/images/bg_home_dark.png'
+                : 'assets/images/bg_home.png',
+          ),
+          fit: BoxFit.cover,
           alignment: Alignment.topCenter,
         ),
       ),

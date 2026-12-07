@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -189,18 +191,23 @@ class _VirtualPetViewState extends State<VirtualPetView> {
     }
   }
 
+  String get _petName {
+    final name = context.watch<AuthProvider>().petName.trim();
+    return name.isEmpty ? 'Mipo' : name;
+  }
+
   String get _message {
     if (_celebration != null) return _celebration!;
     switch (_mostUrgent) {
       case null:
-        return AppStrings.t('pet_msg_all');
+        return AppStrings.t('pet_msg_all', {'p': _petName});
       case _Urgency.panic:
         final n = _pending.where((e) => _urgencyOf(e.deadline) == _Urgency.panic).length;
         return n > 1
             ? AppStrings.t('pet_msg_panic_n', {'n': n})
             : AppStrings.t('pet_msg_panic_1');
       case _Urgency.worry:
-        return AppStrings.t('pet_msg_worry');
+        return AppStrings.t('pet_msg_worry', {'p': _petName});
       case _Urgency.alert:
         return AppStrings.t('pet_msg_alert');
       case _Urgency.calm:
@@ -223,8 +230,12 @@ class _VirtualPetViewState extends State<VirtualPetView> {
     } else {
       _store.removeSchedule(item.id);
     }
+    final name = context.read<AuthProvider>().petName.trim();
     setState(() {
-      _celebration = AppStrings.t('pet_yay', {'t': item.title});
+      _celebration = AppStrings.t('pet_yay', {
+        't': item.title,
+        'p': name.isEmpty ? 'Mipo' : name,
+      });
     });
     _celebrationTimer?.cancel();
     _celebrationTimer = Timer(const Duration(seconds: 5), () {
@@ -386,17 +397,44 @@ class _VirtualPetViewState extends State<VirtualPetView> {
 
     return Scaffold(
       backgroundColor: AppColors.surface,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            children: [
-              _buildHeader(),
-              _buildPetSection(petHeight),
-              _buildPanel(panelMinHeight, media.padding.bottom, tasks, activities),
-            ],
-          ),
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage(
+                    AppColors.dark
+                        ? 'assets/images/bg_home_dark.png'
+                        : 'assets/images/bg_home.png',
+                  ),
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                ),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    _buildHeader(),
+                    _buildPetSection(petHeight),
+                    const SizedBox(height: 28),
+                  ],
+                ),
+              ),
+            ),
+            Transform.translate(
+              offset: const Offset(0, -28),
+              child: _buildPanel(
+                panelMinHeight,
+                media.padding.bottom,
+                tasks,
+                activities,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../services/mipo_api_service.dart';
+import '../services/alarm_notification_service.dart';
 
 enum AlarmRepeat { once, daily, weekly }
 
@@ -218,6 +219,7 @@ class MipoStore extends ChangeNotifier {
               : null,
         ));
       }
+      AlarmNotificationService.armInAppTimers(alarms);
       notifyListeners();
     } catch (_) {
       notifyListeners();
@@ -351,6 +353,18 @@ class MipoStore extends ChangeNotifier {
     _syncDelete(id);
   }
 
+  void removeAlarm(String id) {
+    alarms.removeWhere((a) => a.id == id);
+    notifyListeners();
+    _syncDelete(id);
+  }
+
+  void removeNote(String id) {
+    notes.removeWhere((n) => n.id == id);
+    notifyListeners();
+    _syncDelete(id);
+  }
+
   Future<void> _syncCreate({
     required String judul,
     required String deskripsi,
@@ -394,10 +408,7 @@ class MipoStore extends ChangeNotifier {
   List<TaskRecord> get pendingTasks =>
       tasks.where((t) => t.status != ProgressStatus.done).toList();
 
-  List<ScheduleItem> get upcomingSchedules {
-    final today = _dOnly(DateTime.now());
-    return schedules.where((s) => !_dOnly(s.date).isBefore(today)).toList();
-  }
+  List<ScheduleItem> get upcomingSchedules => List.unmodifiable(schedules);
 
   DateTime? get nearestDeadline {
     final dates = <DateTime>[

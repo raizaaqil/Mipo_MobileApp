@@ -110,6 +110,7 @@ class FileRecord {
   final bool isPhoto;
   final DateTime date;
   final String? url;
+  final Uint8List? bytes;
 
   FileRecord({
     required this.id,
@@ -118,6 +119,7 @@ class FileRecord {
     required this.isPhoto,
     required this.date,
     this.url,
+    this.bytes,
   });
 }
 
@@ -235,7 +237,21 @@ class MipoStore extends ChangeNotifier {
     String description = '',
   }) async {
     final uid = currentUserId;
-    if (uid == null) return;
+    if (uid == null) {
+      files.insert(
+        0,
+        FileRecord(
+          id: 'f${_idSeq++}',
+          name: fileName,
+          tag: tag,
+          isPhoto: isPhoto,
+          date: DateTime.now(),
+          bytes: bytes,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
     try {
       await MipoApiService.uploadFile(
         userId: uid,

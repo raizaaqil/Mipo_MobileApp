@@ -110,6 +110,7 @@ class _FileViewState extends State<FileView> {
             tag: f.tag,
             kind: f.isPhoto ? FileKind.photo : FileKind.document,
             date: f.date,
+            bytes: f.bytes,
             url: f.url,
           ))
       .toList();

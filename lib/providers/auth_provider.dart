@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/material.dart';
 
 import '../data/mipo_store.dart';
 import '../services/mipo_api_service.dart';
@@ -24,6 +25,10 @@ class AuthResult {
 class AuthProvider extends ChangeNotifier {
   static const _kUserId = 'auth.user_id';
 
+  bool get _isHostedWeb =>
+      kIsWeb &&
+      Uri.base.host != 'localhost' &&
+      Uri.base.host != '127.0.0.1';
   AuthProvider(this._settings) {
     _restoreSession();
   }
@@ -35,7 +40,43 @@ class AuthProvider extends ChangeNotifier {
   Map<String, dynamic>? profile;
   String? profileErrorKey;
 
-  bool get isLoggedIn => _userId != null && _userId! > 0;
+  bool _guestMode = false;
+  bool get isLoggedIn => _guestMode || (_userId != null && _userId! > 0);
+  bool get isGuest => _guestMode;
+
+  void enterGuestMode() {
+    _guestMode = true;
+    _userId = null;
+    profile = {
+      'name': 'Pengunjung Pameran',
+      'email': 'demo@mipo.app',
+      'age': 18,
+      'education_level': 'Mahasiswa',
+      'pet_name': 'Mipo',
+    };
+    if (MipoStore.instance.tasks.isEmpty) {
+      MipoStore.instance.tasks.add(
+        TaskRecord(
+          id: 'demo_task_1',
+          title: 'Coba Fitur Tugas MiPo',
+          description: 'Contoh tugas untuk demo pameran',
+          deadline: DateTime.now().add(const Duration(days: 2)),
+          status: ProgressStatus.todo,
+        ),
+      );
+    }
+    if (MipoStore.instance.schedules.isEmpty) {
+      MipoStore.instance.schedules.add(
+        ScheduleItem(
+          title: 'Pameran Karya MiPo',
+          description: 'Demo aplikasi bersama pengunjung',
+          date: DateTime.now().add(const Duration(days: 1)),
+          time: const TimeOfDay(hour: 10, minute: 0),
+        ),
+      );
+    }
+    notifyListeners();
+  }
   bool get profileLoaded => profile != null;
   int? get userId => _userId;
 
@@ -86,7 +127,18 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<AuthResult> signIn(String email, String password) async {
+ Future<AuthResult> signIn(String email, String password) async {
+    if (_isHostedWeb) {
+      enterGuestMode();
+      final cleanEmail = email.trim();
+      profile = {
+        ...?profile,
+        'email': cleanEmail,
+        'name': cleanEmail.contains('@') ? cleanEmail.split('@').first : cleanEmail,
+      };
+      notifyListeners();
+      return const AuthResult.ok();
+    }
     try {
       final res = await MipoApiService.authPost({
         'action': 'login',
@@ -119,6 +171,18 @@ class AuthProvider extends ChangeNotifier {
     Uint8List? photoBytes,
     String? photoName,
   }) async {
+    if (_isHostedWeb) {
+      enterGuestMode();
+      profile = {
+        'name': name.trim(),
+        'email': email.trim(),
+        'age': age,
+        'education_level': education.trim(),
+        'pet_name': petName.trim().isEmpty ? 'Mipo' : petName.trim(),
+      };
+      notifyListeners();
+      return const AuthResult.ok();
+    }
     try {
       final res = await MipoApiService.authPost({
         'action': 'register',
@@ -159,6 +223,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _guestMode = false;
     _userId = null;
     profile = null;
     profileErrorKey = null;
@@ -194,6 +259,17 @@ class AuthProvider extends ChangeNotifier {
     String? education,
     String? petName,
   }) async {
+    if (_guestMode) {
+      profile = {
+        ...?profile,
+        if (name != null) 'name': name.trim(),
+        if (age != null) 'age': age,
+        if (education != null) 'education_level': education.trim(),
+        if (petName != null) 'pet_name': petName.trim(),
+      };
+      notifyListeners();
+      return const AuthResult.ok();
+    }
     if (_userId == null) return const AuthResult.error('err_generic');
     try {
       final res = await MipoApiService.authPost({

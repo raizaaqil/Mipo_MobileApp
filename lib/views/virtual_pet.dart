@@ -296,6 +296,101 @@ class _VirtualPetViewState extends State<VirtualPetView> {
     }
   }
 
+  Future<String?> _askPhotoTitle(Uint8List bytes, String defaultTitle) async {
+    final isId = AppStrings.lang == 'id';
+    final ctrl = TextEditingController(text: defaultTitle);
+    final result = await _showFloating<String>(
+      _FloatingCard(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              isId ? 'Beri Judul Foto' : 'Photo Title',
+              style: _text(15, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                height: 150,
+                child: Image.memory(bytes, fit: BoxFit.cover),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              style: _text(13.5),
+              decoration: InputDecoration(
+                hintText: isId ? 'Masukkan judul foto...' : 'Enter photo title...',
+                filled: true,
+                fillColor: AppColors.softFill,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TapScale(
+                    pressedScale: 0.95,
+                    onTap: () => Navigator.of(context).pop(null),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _softBorder, width: 1.3),
+                      ),
+                      child: Text(
+                        AppStrings.t('cancel_btn'),
+                        style: _text(13.5, weight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TapScale(
+                    pressedScale: 0.95,
+                    onTap: () => Navigator.of(context).pop(ctrl.text.trim()),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.tersier,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        AppStrings.t('save_btn'),
+                        style: _text(
+                          13.5,
+                          weight: FontWeight.w700,
+                          color: AppColors.onAccent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    return result;
+  }
+  
   Future<void> _openCamera(TaskItem item, {required bool isTask}) async {
     try {
       final cameras = await availableCameras();
@@ -310,9 +405,14 @@ class _VirtualPetViewState extends State<VirtualPetView> {
       );
       if (!mounted) return;
       if (bytes != null) {
+        final customTitle = await _askPhotoTitle(bytes, item.title);
+        if (!mounted || customTitle == null) return;
+        final safeName = customTitle.isEmpty
+            ? 'report_${DateTime.now().millisecondsSinceEpoch}'
+            : customTitle;
         await MipoStore.instance.uploadAndAddFile(
           bytes: bytes,
-          fileName: 'report_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          fileName: '$safeName.jpg',
           tag: isTask ? 'Tugas' : 'Kegiatan',
           isPhoto: true,
           description: item.title,
@@ -1009,10 +1109,15 @@ class _CameraScreenState extends State<CameraScreen> {
   Future<void> _toggleFlash() async {
     final next = !_isFlashOn;
     try {
+      await _initFuture;
       await _controller.setFlashMode(next ? FlashMode.torch : FlashMode.off);
       if (mounted) setState(() => _isFlashOn = next);
     } catch (_) {
-      // Sebagian perangkat / browser tidak punya lampu kilat.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Flash tidak didukung di perangkat/browser ini')),
+        );
+      }
     }
   }
 

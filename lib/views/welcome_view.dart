@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../core/app_colors.dart';
 import '../core/app_strings.dart';
 import '../providers/settings_provider.dart';
@@ -98,6 +99,16 @@ class WelcomeView extends StatelessWidget {
                       MaterialPageRoute(
                           builder: (_) => const RegisterAccountView()),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  AuthButton(
+                    label: settings.language == 'id'
+                        ? 'Coba Demo (Tanpa Login)'
+                        : 'Try Demo (Guest)',
+                    filled: false,
+                    onPressed: () {
+                      context.read<AuthProvider>().enterGuestMode();
+                    },
                   ),
                 ],
               ),
